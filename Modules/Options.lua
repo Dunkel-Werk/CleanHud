@@ -4,24 +4,39 @@
 
 local module = {}
 local L = CleanHud.L
-local PANEL_WIDTH, PANEL_HEIGHT = 390, 540
+local PANEL_WIDTH, PANEL_HEIGHT = 680, 560
+local SIDEBAR_WIDTH = 148
+local CONTENT_WIDTH = PANEL_WIDTH - SIDEBAR_WIDTH - 36
+local SCROLL_WIDTH = CONTENT_WIDTH - 40
 local ROW_HEIGHT, SECTION_HEIGHT = 27, 30
 local rows = {}
 local positionRows = {}
 local tabRows = {}
 local tabs = {}
+local positionTabs = {}
 local panel, scrollChild, scrollFrame
+local contentPanel
 local activeTab = "general"
+local activePositionTab = "player"
 local currentTab = "general"
+local currentSubTab
 local decimalComma = GetLocale and GetLocale() == "deDE"
 
 local TEXT_MODES = { "none", "percent", "value", "both" }
 local FILL_MODES = { "vertical", "sphere", "radial" }
 local POSITION_KEYS = {
   playerOffsetX = true, playerOffsetY = true,
+  playerValuesOffsetX = true, playerValuesOffsetY = true,
+  playerPortraitOffsetX = true, playerPortraitOffsetY = true,
   petOffsetX = true, petOffsetY = true,
+  petValuesOffsetX = true, petValuesOffsetY = true,
+  petPortraitOffsetX = true, petPortraitOffsetY = true,
   targetOffsetX = true, targetOffsetY = true,
+  targetValuesOffsetX = true, targetValuesOffsetY = true,
+  targetPortraitOffsetX = true, targetPortraitOffsetY = true,
   totOffsetX = true, totOffsetY = true,
+  totValuesOffsetX = true, totValuesOffsetY = true,
+  totPortraitOffsetX = true, totPortraitOffsetY = true,
 }
 
 local function ChoiceLabel(value)
@@ -53,6 +68,37 @@ local function NewLabel(parent, value, font)
   return fs
 end
 
+local function AddPanelSurface(frame, backgroundColor, borderColor)
+  local background = frame:CreateTexture(nil, "BACKGROUND")
+  background:SetAllPoints(frame)
+  background:SetTexture("Interface\\Buttons\\WHITE8X8")
+  background:SetVertexColor(backgroundColor[1], backgroundColor[2], backgroundColor[3], backgroundColor[4])
+
+  local borders = {}
+  for index = 1, 4 do
+    borders[index] = frame:CreateTexture(nil, "BORDER")
+    borders[index]:SetTexture("Interface\\Buttons\\WHITE8X8")
+    borders[index]:SetVertexColor(borderColor[1], borderColor[2], borderColor[3], borderColor[4])
+  end
+  borders[1]:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+  borders[1]:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  borders[1]:SetHeight(1)
+  borders[2]:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+  borders[2]:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+  borders[2]:SetHeight(1)
+  borders[3]:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+  borders[3]:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+  borders[3]:SetWidth(1)
+  borders[4]:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  borders[4]:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+  borders[4]:SetWidth(1)
+end
+
+local function SetButtonTextColor(button, red, green, blue)
+  local text = button and button.GetFontString and button:GetFontString()
+  if text then text:SetTextColor(red, green, blue) end
+end
+
 local function AddTooltip(frame, key)
   if not frame or not key then return end
   local text = L("tooltip_" .. key)
@@ -67,9 +113,10 @@ end
 
 local function NewRow(height)
   local row = CreateFrame("Frame", nil, scrollChild)
-  row:SetSize(PANEL_WIDTH - 48, height or ROW_HEIGHT)
+  row:SetSize(SCROLL_WIDTH, height or ROW_HEIGHT)
   row:EnableMouse(true)
   row.tab = currentTab
+  row.subtab = currentSubTab
   rows[#rows + 1] = row
   tabRows[currentTab] = tabRows[currentTab] or {}
   tabRows[currentTab][#tabRows[currentTab] + 1] = row
@@ -350,13 +397,17 @@ local function RefreshAll()
   end
 end
 
-local function LayoutRows(tab)
+local function LayoutRows(tab, subtab)
   local y = -8
   for _, row in ipairs(tabRows[tab] or {}) do
-    row:Show()
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, y)
-    y = y - row:GetHeight()
+    if not row.subtab or row.subtab == subtab then
+      row:Show()
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, y)
+      y = y - row:GetHeight()
+    else
+      row:Hide()
+    end
   end
   for _, row in ipairs(rows) do
     if row.tab ~= tab then row:Hide() end
@@ -364,19 +415,54 @@ local function LayoutRows(tab)
   scrollChild:SetHeight(math.max(1, -y + 8))
 end
 
+local function SetActivePositionTab(subtab)
+  activePositionTab = subtab
+  for _, entry in ipairs(positionTabs) do
+    local selected = entry.id == subtab
+    entry.button:Enable()
+    entry.marker:SetShown(selected)
+    if selected then
+      SetButtonTextColor(entry.button, 1, 0.82, 0.2)
+    else
+      SetButtonTextColor(entry.button, 0.82, 0.82, 0.82)
+    end
+  end
+  LayoutRows("positions", subtab)
+  if scrollFrame then scrollFrame:SetVerticalScroll(0) end
+end
+
 local function SetActiveTab(tab)
   activeTab = tab
   for _, entry in ipairs(tabs) do
-    if entry.id == tab then entry.button:Disable() else entry.button:Enable() end
+    local selected = entry.id == tab
+    entry.button:Enable()
+    entry.marker:SetShown(selected)
+    if selected then
+      SetButtonTextColor(entry.button, 1, 0.82, 0.2)
+    else
+      SetButtonTextColor(entry.button, 0.82, 0.82, 0.82)
+    end
   end
-  LayoutRows(tab)
+  if tab == "positions" then
+    for _, entry in ipairs(positionTabs) do entry.button:Show() end
+    scrollFrame:ClearAllPoints()
+    scrollFrame:SetPoint("TOPLEFT", contentPanel, "TOPLEFT", 12, -48)
+    scrollFrame:SetPoint("BOTTOMRIGHT", contentPanel, "BOTTOMRIGHT", -28, 12)
+    SetActivePositionTab(activePositionTab)
+  else
+    for _, entry in ipairs(positionTabs) do entry.button:Hide() end
+    scrollFrame:ClearAllPoints()
+    scrollFrame:SetPoint("TOPLEFT", contentPanel, "TOPLEFT", 12, -12)
+    scrollFrame:SetPoint("BOTTOMRIGHT", contentPanel, "BOTTOMRIGHT", -28, 12)
+    LayoutRows(tab)
+  end
   if scrollFrame then scrollFrame:SetVerticalScroll(0) end
 end
 
 function module.CreatePanel()
   if panel then return panel end
 
-  panel = CreateFrame("Frame", "CleanHud_OptionsPanel", UIParent, "BackdropTemplate")
+  panel = CreateFrame("Frame", "CleanHud_OptionsPanel", UIParent)
   panel:SetSize(PANEL_WIDTH, PANEL_HEIGHT)
   panel:SetPoint("CENTER")
   panel:SetFrameStrata("DIALOG")
@@ -396,21 +482,52 @@ function module.CreatePanel()
     end
   end)
   panel:SetClampedToScreen(true)
-  panel:SetBackdrop({
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-    tile = true, tileSize = 32, edgeSize = 32,
-    insets = { left = 8, right = 8, top = 8, bottom = 8 },
-  })
+  AddPanelSurface(panel, { 0.035, 0.03, 0.025, 0.96 }, { 0.45, 0.4, 0.3, 0.95 })
+
+  local sidebar = CreateFrame("Frame", nil, panel)
+  sidebar:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -48)
+  sidebar:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 12, 12)
+  sidebar:SetWidth(SIDEBAR_WIDTH)
+  AddPanelSurface(sidebar, { 0.025, 0.025, 0.035, 0.9 }, { 0.35, 0.33, 0.28, 0.9 })
+
+  contentPanel = CreateFrame("Frame", nil, panel)
+  contentPanel:SetPoint("TOPLEFT", panel, "TOPLEFT", SIDEBAR_WIDTH + 22, -48)
+  contentPanel:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -14, 12)
+  AddPanelSurface(contentPanel, { 0.035, 0.035, 0.045, 0.86 }, { 0.45, 0.4, 0.3, 0.9 })
+
+  positionTabs = {}
+  local positionTabDefinitions = {
+    { id = "player", label = L("drag_player") },
+    { id = "pet", label = L("drag_pet") },
+    { id = "target", label = L("drag_target") },
+    { id = "tot", label = L("drag_target_of_target") },
+  }
+  local subTabWidth = 110
+  for index, definition in ipairs(positionTabDefinitions) do
+    local subTabId = definition.id
+    local button = CreateFrame("Button", nil, contentPanel, "UIPanelButtonTemplate")
+    button:SetSize(subTabWidth, 25)
+    button:SetPoint("TOPLEFT", contentPanel, "TOPLEFT", 10 + (index - 1) * 114, -10)
+    button:SetText(definition.label)
+    local marker = button:CreateTexture(nil, "ARTWORK")
+    marker:SetTexture("Interface\\Buttons\\WHITE8X8")
+    marker:SetSize(3, 15)
+    marker:SetPoint("LEFT", button, "LEFT", 5, 0)
+    marker:SetVertexColor(0.98, 0.74, 0.16, 1)
+    marker:Hide()
+    button:SetScript("OnClick", function() SetActivePositionTab(subTabId) end)
+    positionTabs[#positionTabs + 1] = { id = subTabId, button = button, marker = marker }
+    button:Hide()
+  end
 
   local title = NewLabel(panel, L("title"), "GameFontNormalLarge")
-  local titleWidth = title:GetStringWidth()
   local titleLogo = panel:CreateTexture(nil, "ARTWORK")
-  titleLogo:SetTexture("Interface\\AddOns\\CleanHud\\media\\cleanhud_logo")
-  titleLogo:SetSize(22, 22)
-  titleLogo:SetPoint("CENTER", panel, "TOP", -(titleWidth + 28) / 2 + 11, -20)
+  titleLogo:SetTexture("Interface\\AddOns\\CleanHud\\media\\Dunkelwerk")
+  titleLogo:SetSize(26, 26)
+  titleLogo:SetTexCoord(0.29, 0.70, 0.25, 0.66)
+  titleLogo:SetPoint("LEFT", panel, "TOPLEFT", SIDEBAR_WIDTH + 24, -23)
   title:ClearAllPoints()
-  title:SetPoint("LEFT", titleLogo, "RIGHT", 6, 0)
+  title:SetPoint("LEFT", titleLogo, "RIGHT", 7, 0)
 
   local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -4, -4)
@@ -427,22 +544,26 @@ function module.CreatePanel()
   tabs = {}
   for index, definition in ipairs(tabDefinitions) do
     local tabId = definition.id
-    local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    local column = (index - 1) % 4
-    local tabRow = math.floor((index - 1) / 4)
-    local rowColumnOffset = tabRow == 1 and 0.5 or 0
-    button:SetSize(82, 22)
-    button:SetPoint("TOPLEFT", panel, "TOPLEFT", 20 + (column + rowColumnOffset) * 83, -42 - tabRow * 23)
+    local button = CreateFrame("Button", nil, sidebar, "UIPanelButtonTemplate")
+    button:SetSize(SIDEBAR_WIDTH - 18, 27)
+    button:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 9, -12 - (index - 1) * 33)
     button:SetText(definition.label)
+    button:SetNormalFontObject("GameFontNormalSmall")
+    local marker = button:CreateTexture(nil, "ARTWORK")
+    marker:SetTexture("Interface\\Buttons\\WHITE8X8")
+    marker:SetSize(3, 17)
+    marker:SetPoint("LEFT", button, "LEFT", 5, 0)
+    marker:SetVertexColor(0.98, 0.74, 0.16, 1)
+    marker:Hide()
     button:SetScript("OnClick", function() SetActiveTab(tabId) end)
-    tabs[#tabs + 1] = { id = tabId, button = button }
+    tabs[#tabs + 1] = { id = tabId, button = button, marker = marker }
   end
 
   scrollFrame = CreateFrame("ScrollFrame", "CleanHudOptionsScroll", panel, "UIPanelScrollFrameTemplate")
-  scrollFrame:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -94)
-  scrollFrame:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -34, 16)
+  scrollFrame:SetPoint("TOPLEFT", contentPanel, "TOPLEFT", 12, -12)
+  scrollFrame:SetPoint("BOTTOMRIGHT", contentPanel, "BOTTOMRIGHT", -28, 12)
   scrollChild = CreateFrame("Frame", nil, scrollFrame)
-  scrollChild:SetSize(PANEL_WIDTH - 58, 1)
+  scrollChild:SetSize(SCROLL_WIDTH, 1)
   scrollFrame:SetScrollChild(scrollChild)
 
   -- Allgemein
@@ -453,16 +574,46 @@ function module.CreatePanel()
   AddNumber(L("size"), "size", 100, 600, "%.0f")
 
   currentTab = "positions"
-  AddSection(L("section_positions"))
+  currentSubTab = "player"
+  AddSection(L("drag_player"))
   LabelRow(L("drag_hint"))
   AddNumber(L("player_x"), "playerOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("player_y"), "playerOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("player_values_x"), "playerValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("player_values_y"), "playerValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("player_portrait_x"), "playerPortraitOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("player_portrait_y"), "playerPortraitOffsetY", -1000, 1000, "%.0f")
+
+  currentSubTab = "pet"
+  AddSection(L("drag_pet"))
+  LabelRow(L("drag_hint"))
   AddNumber(L("pet_x"), "petOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("pet_y"), "petOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("pet_values_x"), "petValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("pet_values_y"), "petValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("pet_portrait_x"), "petPortraitOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("pet_portrait_y"), "petPortraitOffsetY", -1000, 1000, "%.0f")
+
+  currentSubTab = "target"
+  AddSection(L("drag_target"))
+  LabelRow(L("drag_hint"))
   AddNumber(L("target_x"), "targetOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("target_y"), "targetOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("target_values_x"), "targetValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("target_values_y"), "targetValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("target_portrait_x"), "targetPortraitOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("target_portrait_y"), "targetPortraitOffsetY", -1000, 1000, "%.0f")
+
+  currentSubTab = "tot"
+  AddSection(L("drag_target_of_target"))
+  LabelRow(L("drag_hint"))
   AddNumber(L("target_of_target_x"), "totOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("target_of_target_y"), "totOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("tot_values_x"), "totValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("tot_values_y"), "totValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("tot_portrait_x"), "totPortraitOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("tot_portrait_y"), "totPortraitOffsetY", -1000, 1000, "%.0f")
+  currentSubTab = nil
 
   currentTab = "opacity"
   AddSection(L("section_opacity"))
@@ -506,6 +657,8 @@ function module.CreatePanel()
 
   currentTab = "advanced"
   AddSection(L("section_default_ui"))
+  AddCheck(L("fade_chat"), "fadeChat", true)
+  AddCheck(L("fade_quest_tracker"), "fadeQuestTracker", true)
   AddCheck(L("hide_player_frame"), "hidePlayerFrame", true)
   AddCheck(L("hide_target_frame"), "hideTargetFrame", true)
 

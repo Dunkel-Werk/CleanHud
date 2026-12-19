@@ -2,8 +2,8 @@
 ## Title: CleanHud
 ## Notes: Replaces parts of the default HUD with configurable arc elements.
 ## Notes-deDE: Ersetzt Teile des Standard-HUDs durch konfigurierbare Arc-Elemente.
-## Version: 0.9.0
-## IconTexture: Interface\AddOns\CleanHud\media\cleanhud_logo
+## Version: 1.0.0
+## IconTexture: Interface\AddOns\CleanHud\media\Dunkelwerk
 ## SavedVariables: CleanHudDB
 
 Core.lua

@@ -8,6 +8,8 @@ local defaults = {
   hiddenFrames = {}, -- Namen der Standard-Frames, die ausgeblendet werden sollen.
   hidePlayerFrame = false,
   hideTargetFrame = false,
+  fadeChat = true,
+  fadeQuestTracker = true,
 }
 
 -- Modul-Registry: Module melden sich hier an und erhalten OnInitialize/OnLogin-Calls.
@@ -27,6 +29,11 @@ local function InitializeSavedVariables()
     local old = CleanHudDB.hideBlizzardFrames == true
     CleanHudDB.hidePlayerFrame = old
     CleanHudDB.hideTargetFrame = old
+  end
+  if CleanHudDB.fadeChatQuest ~= nil then
+    if CleanHudDB.fadeChat == nil then CleanHudDB.fadeChat = CleanHudDB.fadeChatQuest end
+    if CleanHudDB.fadeQuestTracker == nil then CleanHudDB.fadeQuestTracker = CleanHudDB.fadeChatQuest end
+    CleanHudDB.fadeChatQuest = nil
   end
   for key, value in pairs(defaults) do
     if CleanHudDB[key] == nil then

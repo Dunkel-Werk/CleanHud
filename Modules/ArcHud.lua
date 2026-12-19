@@ -29,6 +29,7 @@ local PET_SCALE = 0.8
 local TOT_SCALE = 0.55
 local TOT_MARGIN = 10
 local TEXT_LABEL_WIDTH, TEXT_LABEL_GAP, TEXT_SCREEN_MARGIN = 68, 5, 6
+local BAR_TEXT_GAP = 3
 local TEXT_STACK_LINE_HEIGHT, TEXT_STACK_GAP = 14, 4
 local AURA_ICON_SIZE, AURA_ICON_GAP, AURA_ICON_LIMIT = 18, 1, 6
 local MENU_BUTTON_SIZE = 14
@@ -67,12 +68,28 @@ local defaults = {
   -- justierbar per Slidern im Optionen-Bereich "Position der Gruppen").
   playerOffsetX = 0,
   playerOffsetY = 0,
+  playerValuesOffsetX = 0,
+  playerValuesOffsetY = 0,
+  playerPortraitOffsetX = 0,
+  playerPortraitOffsetY = 0,
   petOffsetX = 0,
   petOffsetY = 0,
+  petValuesOffsetX = 0,
+  petValuesOffsetY = 0,
+  petPortraitOffsetX = 0,
+  petPortraitOffsetY = 0,
   targetOffsetX = 0,
   targetOffsetY = 0,
+  targetValuesOffsetX = 0,
+  targetValuesOffsetY = 0,
+  targetPortraitOffsetX = 0,
+  targetPortraitOffsetY = 0,
   totOffsetX = 0,
   totOffsetY = 0,
+  totValuesOffsetX = 0,
+  totValuesOffsetY = 0,
+  totPortraitOffsetX = 0,
+  totPortraitOffsetY = 0,
   arcOrder = table.concat(ARC_KEYS, ","),
   alphaCombat = 1,
   alphaTarget = 1,
@@ -117,6 +134,7 @@ local defaults = {
 local frame = nil
 local groups = {}
 local portraits = {}
+local portraitLayouts = {}
 local clicks = {}
 local menuButtons = {}
 local clickPending = false
@@ -371,7 +389,7 @@ local function CreateSide(parent, prefix)
 end
 
 -- Leben und Kraft teilen sich eine Spalte und werden vertikal gestapelt.
-local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferLeft)
+local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferLeft, offsetX, offsetY)
   local firstCenterX = firstArc:GetCenter()
   local secondCenterX = secondArc:GetCenter()
   if not firstCenterX or not secondCenterX then
@@ -386,11 +404,12 @@ local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferL
   local mode = GetDB().fillMode
   local isSphere = mode == "sphere"
   local isVertical = mode == "vertical" or mode == "linear"
+  local sphereTextOffset = firstArc:GetWidth() * 0.47 + 4
   local pairHalfWidth = math.max(
     math.abs(firstCenterX - pairCenterX) + firstArc:GetWidth() / 2,
     math.abs(secondCenterX - pairCenterX) + secondArc:GetWidth() / 2)
   local textGap = isVertical and (pairHalfWidth + TEXT_LABEL_GAP)
-    or (isSphere and (firstArc:GetWidth() / 2 + TEXT_LABEL_GAP) or TEXT_LABEL_GAP)
+    or (isSphere and sphereTextOffset or TEXT_LABEL_GAP)
   local leftRightEdge = screenPairCenterX - textGap * scaleRatio
   local rightLeftEdge = screenPairCenterX + textGap * scaleRatio
   local screenWidth = UIParent:GetWidth()
@@ -430,7 +449,7 @@ local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferL
   if isVertical then
     proximity = 0
   elseif isSphere then
-    proximity = firstArc:GetWidth() / 2 + TEXT_LABEL_GAP
+    proximity = sphereTextOffset
   else
     proximity = math.max(
       RING_RADIUS[firstArc.ring] * firstArc:GetWidth(),
@@ -458,8 +477,28 @@ local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferL
   secondText:SetJustifyH(useLeft and "RIGHT" or "LEFT")
   firstText:ClearAllPoints()
   secondText:ClearAllPoints()
-  firstText:SetPoint(anchor, firstArc, "CENTER", desiredAnchorX - firstCenterX, stackOffset)
-  secondText:SetPoint(anchor, secondArc, "CENTER", desiredAnchorX - secondCenterX, -stackOffset)
+  if isVertical then
+    local edgeArc
+    local edgePoint
+    local textAnchor
+    local xOffset
+    if useLeft then
+      edgeArc = firstCenterX < secondCenterX and firstArc or secondArc
+      edgePoint = "LEFT"
+      textAnchor = "RIGHT"
+      xOffset = -BAR_TEXT_GAP
+    else
+      edgeArc = firstCenterX > secondCenterX and firstArc or secondArc
+      edgePoint = "RIGHT"
+      textAnchor = "LEFT"
+      xOffset = BAR_TEXT_GAP
+    end
+    firstText:SetPoint(textAnchor, edgeArc, edgePoint, xOffset + offsetX, stackOffset + offsetY)
+    secondText:SetPoint(textAnchor, edgeArc, edgePoint, xOffset + offsetX, -stackOffset + offsetY)
+  else
+    firstText:SetPoint(anchor, firstArc, "CENTER", desiredAnchorX - firstCenterX + offsetX, stackOffset + offsetY)
+    secondText:SetPoint(anchor, secondArc, "CENTER", desiredAnchorX - secondCenterX + offsetX, -stackOffset + offsetY)
+  end
 end
 
 -- Rundes Portrait mit Aro und Level; Groesse frei waehlbar.
@@ -609,7 +648,7 @@ local function PortraitOffset(holder, side, size, xBase, ring)
   if mode == "vertical" then
     local levelHeight, levelGap = 14, 3
     local barHeight = size * 0.62
-    local portraitY = barHeight / 2 + levelHeight + 2 * levelGap + holder:GetHeight() / 2
+    local portraitY = barHeight / 2 + levelHeight + 2 * levelGap + holder:GetHeight() / 2 + 6
     local group = holder:GetParent()
     local healthX = group.health and group.health.x or 0
     local powerX = group.power and group.power.x or 0
@@ -623,6 +662,11 @@ end
 -- Portrait bei Kugeln ueber dem Orb, bei anderen Formen neben dem Gefaess oder Arc.
 local function PlacePortrait(holder, side, size, xBase, ring)
   local x, y = PortraitOffset(holder, side, size, xBase, ring)
+  local prefix = holder:GetParent().prefix
+  local keyPrefix = prefix == "Tot" and "tot" or string.lower(prefix)
+  local db = GetDB()
+  x = x + (tonumber(db[keyPrefix .. "PortraitOffsetX"]) or 0)
+  y = y + (tonumber(db[keyPrefix .. "PortraitOffsetY"]) or 0)
   holder:ClearAllPoints()
   holder:SetPoint("CENTER", holder:GetParent(), "CENTER", x, y)
   holder.level:ClearAllPoints()
@@ -986,6 +1030,9 @@ function module:UpdatePet()
   end
 end
 
+local PlaceDragHandles
+local UpdatePortraitCluster
+
 local function UpdateDragPosition(entry, cursorX, cursorY)
   local drag = entry.drag
   if not drag then
@@ -997,8 +1044,16 @@ local function UpdateDragPosition(entry, cursorX, cursorY)
   local db = GetDB()
   db[entry.xKey] = drag.currentX
   db[entry.yKey] = drag.currentY
-  entry.group:ClearAllPoints()
-  entry.group:SetPoint("CENTER", frame, "CENTER", drag.currentX, drag.currentY)
+  if entry.isValues then
+    module:PlaceTexts()
+    PlaceDragHandles()
+  elseif entry.isPortrait then
+    UpdatePortraitCluster(entry.unit)
+    PlaceDragHandles()
+  else
+    entry.group:ClearAllPoints()
+    entry.group:SetPoint("CENTER", frame, "CENTER", drag.currentX, drag.currentY)
+  end
   if CleanHud.Options and CleanHud.Options.RefreshPositionInputs then
     CleanHud.Options:RefreshPositionInputs()
   end
@@ -1021,26 +1076,47 @@ local function FinishDrag(entry, applySettings)
   return true
 end
 
-local function CreateDragHandle(label, group, xKey, yKey, visibleKey)
+local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, isPortrait, unit)
   local entry = {
     group = group,
     xKey = xKey,
     yKey = yKey,
     visibleKey = visibleKey,
+    isValues = isValues,
+    isPortrait = isPortrait,
+    unit = unit,
   }
-  local handle = CreateFrame("Button", nil, UIParent, "BackdropTemplate")
-  handle:SetSize(76, 22)
+  if unit == "targettarget" then
+    entry.unit = "tot"
+  end
+  local handle = CreateFrame("Button", nil, UIParent)
+  local handleWidth = math.max(44, math.min(140, #label * 5 + 12))
+  handle:SetSize(handleWidth, 18)
   handle:SetPoint("CENTER", group, "CENTER", 0, 0)
   handle:SetFrameStrata("TOOLTIP")
   handle:SetClampedToScreen(true)
-  handle:SetBackdrop({
-    bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\Buttons\\WHITE8X8",
-    edgeSize = 1,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  handle:SetBackdropColor(0.05, 0.05, 0.05, 0.88)
-  handle:SetBackdropBorderColor(0.95, 0.75, 0.15, 0.95)
+  local handleBackground = handle:CreateTexture(nil, "BACKGROUND")
+  handleBackground:SetAllPoints(handle)
+  handleBackground:SetTexture("Interface\\Buttons\\WHITE8X8")
+  handleBackground:SetVertexColor(0.05, 0.05, 0.05, 0.88)
+  local handleBorders = {}
+  for index = 1, 4 do
+    handleBorders[index] = handle:CreateTexture(nil, "BORDER")
+    handleBorders[index]:SetTexture("Interface\\Buttons\\WHITE8X8")
+    handleBorders[index]:SetVertexColor(0.95, 0.75, 0.15, 0.95)
+  end
+  handleBorders[1]:SetPoint("TOPLEFT", handle, "TOPLEFT")
+  handleBorders[1]:SetPoint("TOPRIGHT", handle, "TOPRIGHT")
+  handleBorders[1]:SetHeight(1)
+  handleBorders[2]:SetPoint("BOTTOMLEFT", handle, "BOTTOMLEFT")
+  handleBorders[2]:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT")
+  handleBorders[2]:SetHeight(1)
+  handleBorders[3]:SetPoint("TOPLEFT", handle, "TOPLEFT")
+  handleBorders[3]:SetPoint("BOTTOMLEFT", handle, "BOTTOMLEFT")
+  handleBorders[3]:SetWidth(1)
+  handleBorders[4]:SetPoint("TOPRIGHT", handle, "TOPRIGHT")
+  handleBorders[4]:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT")
+  handleBorders[4]:SetWidth(1)
   local text = handle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   text:SetPoint("CENTER")
   text:SetText(label)
@@ -1071,35 +1147,46 @@ local function CreateDragHandle(label, group, xKey, yKey, visibleKey)
   dragEntries[#dragEntries + 1] = entry
 end
 
-local function PlaceDragHandles()
+PlaceDragHandles = function()
   local mode = GetDB().fillMode
   if mode == "linear" then mode = "vertical" end
   for _, entry in ipairs(dragEntries) do
     local group = entry.group
-    local leftEdge, rightEdge
-    for _, arc in ipairs({ group.health, group.power }) do
-      if arc.ring and arc.side and arc:IsShown() then
-        local radius
-        local arcLeft, arcRight
-        if mode == "vertical" or mode == "sphere" then
-          radius = arc:GetWidth() / 2
-          arcLeft, arcRight = (arc.x or 0) - radius, (arc.x or 0) + radius
-        else
-          radius = RING_RADIUS[arc.ring] * arc:GetWidth()
-          if arc.side == "left" then
-            arcLeft, arcRight = (arc.x or 0) - radius, (arc.x or 0)
-          else
-            arcLeft, arcRight = (arc.x or 0), (arc.x or 0) + radius
-          end
-        end
-        leftEdge = leftEdge and math.min(leftEdge, arcLeft) or arcLeft
-        rightEdge = rightEdge and math.max(rightEdge, arcRight) or arcRight
-      end
-    end
-    if leftEdge and rightEdge then
-      local scale = group:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    if entry.isValues then
       entry.handle:ClearAllPoints()
-      entry.handle:SetPoint("CENTER", group, "CENTER", (leftEdge + rightEdge) * 0.5 * scale, 0)
+      entry.handle:SetPoint("CENTER", group.healthText, "CENTER", 0, 0)
+    elseif entry.isPortrait then
+      local holder = portraits[entry.unit]
+      if holder then
+        entry.handle:ClearAllPoints()
+        entry.handle:SetPoint("CENTER", holder, "CENTER", 0, 0)
+      end
+    else
+      local leftEdge, rightEdge
+      for _, arc in ipairs({ group.health, group.power }) do
+        if arc.ring and arc.side and arc:IsShown() then
+          local radius
+          local arcLeft, arcRight
+          if mode == "vertical" or mode == "sphere" then
+            radius = arc:GetWidth() / 2
+            arcLeft, arcRight = (arc.x or 0) - radius, (arc.x or 0) + radius
+          else
+            radius = RING_RADIUS[arc.ring] * arc:GetWidth()
+            if arc.side == "left" then
+              arcLeft, arcRight = (arc.x or 0) - radius, (arc.x or 0)
+            else
+              arcLeft, arcRight = (arc.x or 0), (arc.x or 0) + radius
+            end
+          end
+          leftEdge = leftEdge and math.min(leftEdge, arcLeft) or arcLeft
+          rightEdge = rightEdge and math.max(rightEdge, arcRight) or arcRight
+        end
+      end
+      if leftEdge and rightEdge then
+        local scale = group:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        entry.handle:ClearAllPoints()
+        entry.handle:SetPoint("CENTER", group, "CENTER", (leftEdge + rightEdge) * 0.5 * scale, 0)
+      end
     end
   end
 end
@@ -1146,13 +1233,17 @@ function module:PlaceTexts()
   for _, name in ipairs({ "player", "target", "tot" }) do
     local group = groups[name]
     local preferLeft = name == "target" or name == "tot"
-    PlaceTextPair(group.healthText, group.health, group.powerText, group.power, preferLeft)
+    local db = GetDB()
+    PlaceTextPair(group.healthText, group.health, group.powerText, group.power, preferLeft,
+      db[name .. "ValuesOffsetX"], db[name .. "ValuesOffsetY"])
   end
-  PlaceTextPair(groups.pet.healthText, groups.pet.health, groups.pet.powerText, groups.pet.power, false)
+  local db = GetDB()
+  PlaceTextPair(groups.pet.healthText, groups.pet.health, groups.pet.powerText, groups.pet.power, false,
+    db.petValuesOffsetX, db.petValuesOffsetY)
 end
 
 -- Verdeckte Secure-Klickflaeche auf dem Portrait; links bleibt Anwaehlen moeglich.
-local function PlacePortraitClick(unit, side, size, ring, ox, oy)
+local function PlacePortraitClick(unit, side, size, ring, ox, oy, portraitOffsetX, portraitOffsetY)
   local button = clicks[unit]
   if not button then
     return
@@ -1171,8 +1262,8 @@ local function PlacePortraitClick(unit, side, size, ring, ox, oy)
   button:SetScale(db.scale)
   button:ClearAllPoints()
   button:SetPoint("CENTER", UIParent, "CENTER",
-    ((ox or 0) + x) * db.scale,
-    ((oy or 0) + y) * db.scale)
+    ((ox or 0) + x + (portraitOffsetX or 0)) * db.scale,
+    ((oy or 0) + y + (portraitOffsetY or 0)) * db.scale)
 end
 
 -- Das Plus oeffnet das Einheitenmenue und bleibt vom Portrait-Schalter unabhaengig.
@@ -1195,6 +1286,20 @@ local function PlaceMenuButton(unit, portraitVisible)
   else
     button:SetPoint("CENTER", portrait, "CENTER", 0, 0)
   end
+end
+
+UpdatePortraitCluster = function(unit)
+  local layout = portraitLayouts[unit]
+  if not layout then return end
+  PlacePortrait(layout.holder, layout.side, layout.size, layout.xBase, layout.ring)
+  if InCombatLockdown() then
+    clickPending = true
+    return
+  end
+  local db = GetDB()
+  PlacePortraitClick(unit, layout.side, layout.size, layout.ring,
+    db[layout.groupXKey], db[layout.groupYKey],
+    db[layout.portraitXKey], db[layout.portraitYKey])
 end
 
 -- Komplettes Layout aus der DB: Plaetze, Skalen, Fuell-Modi, Portraits, Klicks.
@@ -1272,6 +1377,20 @@ function module:ApplySettings()
   module.ApplyBarFill(groups.tot.health.bar, totSide)
   module.ApplyBarFill(groups.tot.power.bar, totSide)
   -- Portraits.
+  portraitLayouts = {
+    player = { holder = portraits.player, side = groups.player.health.side, size = size,
+      xBase = 0, ring = groups.player.health.ring, groupXKey = "playerOffsetX", groupYKey = "playerOffsetY",
+      portraitXKey = "playerPortraitOffsetX", portraitYKey = "playerPortraitOffsetY" },
+    pet = { holder = portraits.pet, side = petSide, size = petSize,
+      xBase = petX, ring = groups.pet.health.ring, groupXKey = "petOffsetX", groupYKey = "petOffsetY",
+      portraitXKey = "petPortraitOffsetX", portraitYKey = "petPortraitOffsetY" },
+    target = { holder = portraits.target, side = groups.target.health.side, size = size,
+      xBase = 0, ring = groups.target.health.ring, groupXKey = "targetOffsetX", groupYKey = "targetOffsetY",
+      portraitXKey = "targetPortraitOffsetX", portraitYKey = "targetPortraitOffsetY" },
+    targettarget = { holder = portraits.tot, side = totSide, size = totSize,
+      xBase = totX, ring = groups.tot.health.ring, groupXKey = "totOffsetX", groupYKey = "totOffsetY",
+      portraitXKey = "totPortraitOffsetX", portraitYKey = "totPortraitOffsetY" },
+  }
   PlacePortrait(portraits.player, groups.player.health.side, size, 0, groups.player.health.ring)
   PlacePortrait(portraits.pet, petSide, petSize, petX, groups.pet.health.ring)
   PlacePortrait(portraits.target, groups.target.health.side, size, 0, groups.target.health.ring)
@@ -1289,7 +1408,6 @@ function module:ApplySettings()
     CreateMenuButton("player")
     CreateMenuButton("pet")
     CreateMenuButton("target")
-    CreateMenuButton("targettarget")
     local function ConfigureUnitButton(button, visible)
       if not button then return end
       if visible then
@@ -1299,26 +1417,29 @@ function module:ApplySettings()
         button:Hide()
       end
     end
-    local function ConfigurePortrait(unit, portraitVisible, side, unitSize, ring, ox, oy)
+    local function ConfigurePortrait(unit, portraitVisible, side, unitSize, ring, ox, oy, portraitX, portraitY)
       ConfigureUnitButton(clicks[unit], db.enabled and portraitVisible)
-      PlacePortraitClick(unit, side, unitSize, ring, ox, oy)
+      PlacePortraitClick(unit, side, unitSize, ring, ox, oy, portraitX, portraitY)
     end
     local function ConfigureMenu(unit, groupVisible, portraitVisible)
       ConfigureUnitButton(menuButtons[unit], db.enabled and groupVisible)
       PlaceMenuButton(unit, portraitVisible)
     end
     ConfigurePortrait("player", db.showPlayerPortrait, groups.player.health.side, size,
-      groups.player.health.ring, db.playerOffsetX, db.playerOffsetY)
+      groups.player.health.ring, db.playerOffsetX, db.playerOffsetY,
+      db.playerPortraitOffsetX, db.playerPortraitOffsetY)
     ConfigureMenu("player", true, db.showPlayerPortrait)
     ConfigurePortrait("pet", db.showPet and db.showPetPortrait, petSide, petSize,
-      groups.pet.health.ring, db.petOffsetX, db.petOffsetY)
+      groups.pet.health.ring, db.petOffsetX, db.petOffsetY,
+      db.petPortraitOffsetX, db.petPortraitOffsetY)
     ConfigureMenu("pet", db.showPet, db.showPetPortrait)
     ConfigurePortrait("target", db.showTarget and db.showTargetPortrait,
-      groups.target.health.side, size, groups.target.health.ring, db.targetOffsetX, db.targetOffsetY)
+      groups.target.health.side, size, groups.target.health.ring, db.targetOffsetX, db.targetOffsetY,
+      db.targetPortraitOffsetX, db.targetPortraitOffsetY)
     ConfigureMenu("target", db.showTarget, db.showTargetPortrait)
     ConfigurePortrait("targettarget", db.showTargetTarget and db.showTargetTargetPortrait,
-      totSide, totSize, groups.tot.health.ring, db.totOffsetX, db.totOffsetY)
-    ConfigureMenu("targettarget", db.showTargetTarget, db.showTargetTargetPortrait)
+      totSide, totSize, groups.tot.health.ring, db.totOffsetX, db.totOffsetY,
+      db.totPortraitOffsetX, db.totPortraitOffsetY)
   end
   self:BuildCurves()
   self:PlaceTexts()
@@ -1381,9 +1502,21 @@ module.OnLogin = function()
   CreateAuraContainer(portraits.target, "target", "HELPFUL", "buffs", AURA_ICON_SIZE + AURA_ICON_GAP)
   CreateAuraContainer(portraits.target, "target", "HARMFUL", "debuffs", 0)
   CreateDragHandle(L("drag_player"), groups.player, "playerOffsetX", "playerOffsetY")
+  CreateDragHandle(L("drag_player_values"), groups.player, "playerValuesOffsetX", "playerValuesOffsetY", nil, true)
+  CreateDragHandle(L("drag_player_portrait"), groups.player, "playerPortraitOffsetX", "playerPortraitOffsetY",
+    nil, false, true, "player")
   CreateDragHandle(L("drag_pet"), groups.pet, "petOffsetX", "petOffsetY", "showPet")
+  CreateDragHandle(L("drag_pet_values"), groups.pet, "petValuesOffsetX", "petValuesOffsetY", "showPet", true)
+  CreateDragHandle(L("drag_pet_portrait"), groups.pet, "petPortraitOffsetX", "petPortraitOffsetY",
+    "showPet", false, true, "pet")
   CreateDragHandle(L("drag_target"), groups.target, "targetOffsetX", "targetOffsetY", "showTarget")
+  CreateDragHandle(L("drag_target_values"), groups.target, "targetValuesOffsetX", "targetValuesOffsetY", "showTarget", true)
+  CreateDragHandle(L("drag_target_portrait"), groups.target, "targetPortraitOffsetX", "targetPortraitOffsetY",
+    "showTarget", false, true, "target")
   CreateDragHandle(L("drag_target_of_target"), groups.tot, "totOffsetX", "totOffsetY", "showTargetTarget")
+  CreateDragHandle(L("drag_tot_values"), groups.tot, "totValuesOffsetX", "totValuesOffsetY", "showTargetTarget", true)
+  CreateDragHandle(L("drag_tot_portrait"), groups.tot, "totPortraitOffsetX", "totPortraitOffsetY",
+    "showTargetTarget", false, true, "targettarget")
   module:BuildCurves()
 
   local unitEvents = {

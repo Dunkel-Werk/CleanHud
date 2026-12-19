@@ -15,6 +15,214 @@ local FRAME_OPTIONS = {
 local applyFrame = nil
 local applyPending = false
 local targetFrameHooked = nil
+local idleFadeFrame = nil
+local fadeControllers = {}
+local fadeControllerByKey = {}
+local fadeScanElapsed = 0
+local fadeUpdateElapsed = 0
+local fadeWasEnabled = {}
+
+local FADE_DELAY = 5
+local FADE_DURATION = 1.5
+
+local function SetFrameAlpha(frame, alpha)
+  if frame and frame.SetAlpha then
+    pcall(frame.SetAlpha, frame, alpha)
+  end
+end
+
+local function AddFadeElement(controller, frame)
+  if not frame or not frame.GetAlpha or controller.elementSet[frame] then
+    return
+  end
+  local ok, alpha = pcall(frame.GetAlpha, frame)
+  local element = { frame = frame, alpha = ok and alpha or 1 }
+  controller.elementSet[frame] = element
+  controller.elements[#controller.elements + 1] = element
+  if controller.kind == "quest" and hooksecurefunc and frame.SetAlpha then
+    pcall(hooksecurefunc, frame, "SetAlpha", function(owner)
+      if not CleanHudDB or controller.applyingAlpha or controller.factor >= 1 then return end
+      if CleanHudDB.fadeQuestTracker ~= true then return end
+      local expectedAlpha = element.alpha * controller.factor
+      local alphaOK, currentAlpha = pcall(owner.GetAlpha, owner)
+      if alphaOK and math.abs((currentAlpha or 1) - expectedAlpha) > 0.01 then
+        controller.applyingAlpha = true
+        SetFrameAlpha(owner, expectedAlpha)
+        controller.applyingAlpha = false
+      end
+    end)
+  end
+end
+
+local function EnsureFadeController(key, frame, extraFrames)
+  if not frame then return end
+  local controller = fadeControllerByKey[key]
+  if not controller or controller.root ~= frame then
+    local shown = false
+    if frame.IsVisible then
+      local shownOK, result = pcall(frame.IsVisible, frame)
+      shown = shownOK and result or false
+    end
+    controller = {
+      key = key,
+      root = frame,
+      kind = key:match("^quest") and "quest" or "chat",
+      elements = {},
+      elementSet = {},
+      factor = 1,
+      lastActivity = GetTime(),
+      wasVisible = shown,
+      hoverCount = 0,
+      hoverHooked = {},
+    }
+    fadeControllerByKey[key] = controller
+    fadeControllers[#fadeControllers + 1] = controller
+    if controller.kind == "quest" and frame.HookScript then
+      pcall(frame.HookScript, frame, "OnShow", function()
+        controller.lastActivity = GetTime()
+      end)
+      pcall(frame.HookScript, frame, "OnHide", function()
+        controller.hoverCount = 0
+        controller.lastActivity = GetTime()
+      end)
+    end
+  end
+  AddFadeElement(controller, frame)
+  for _, extra in pairs(extraFrames or {}) do
+    AddFadeElement(controller, extra)
+  end
+  return controller
+end
+
+local function HookQuestHoverTree(controller, frame)
+  if not frame then return end
+  if not controller.hoverHooked[frame] and frame.HookScript then
+    controller.hoverHooked[frame] = true
+    pcall(frame.HookScript, frame, "OnEnter", function()
+      controller.hoverCount = controller.hoverCount + 1
+      controller.lastActivity = GetTime()
+    end)
+    pcall(frame.HookScript, frame, "OnLeave", function()
+      controller.hoverCount = math.max(0, controller.hoverCount - 1)
+      if controller.hoverCount == 0 then controller.lastActivity = GetTime() end
+    end)
+  end
+  if frame.GetChildren then
+    local function HookChildren(...)
+      for index = 1, select("#", ...) do
+        local child = select(index, ...)
+        HookQuestHoverTree(controller, child)
+      end
+    end
+    pcall(function() HookChildren(frame:GetChildren()) end)
+  end
+end
+
+local function ScanFadeWindows()
+  local chatCount = tonumber(_G.NUM_CHAT_WINDOWS) or 10
+  for index = 1, chatCount do
+    local chat = _G["ChatFrame" .. index]
+    if chat then
+      EnsureFadeController("chat" .. index, chat, {
+        _G["ChatFrame" .. index .. "Tab"],
+        _G["ChatFrame" .. index .. "EditBox"],
+      })
+    end
+  end
+
+  for _, name in ipairs({ "ObjectiveTrackerFrame", "QuestWatchFrame", "WatchFrame" }) do
+    local candidate = _G[name]
+    if candidate then
+      local controller = EnsureFadeController("questTracker_" .. name, candidate)
+      HookQuestHoverTree(controller, candidate)
+    end
+  end
+end
+
+local function SetFadeEnabled()
+  if not CleanHudDB then return end
+  local chatEnabled = CleanHudDB.fadeChat == true
+  local questEnabled = CleanHudDB.fadeQuestTracker == true
+  if chatEnabled or questEnabled then
+    ScanFadeWindows()
+  end
+  local now = GetTime()
+  for _, kind in ipairs({ "chat", "quest" }) do
+    local enabled = questEnabled
+    if kind == "chat" then enabled = chatEnabled end
+    if enabled and fadeWasEnabled[kind] ~= true then
+      for _, controller in ipairs(fadeControllers) do
+        if controller.kind == kind then
+          controller.lastActivity = now
+          controller.factor = 1
+        end
+      end
+    elseif not enabled and fadeWasEnabled[kind] == true then
+      for _, controller in ipairs(fadeControllers) do
+        if controller.kind == kind then
+          controller.factor = 1
+          for _, element in ipairs(controller.elements) do
+            SetFrameAlpha(element.frame, element.alpha)
+          end
+        end
+      end
+    end
+    fadeWasEnabled[kind] = enabled
+  end
+end
+
+local function UpdateFadeWindows(elapsed)
+  if not CleanHudDB then return end
+  local chatEnabled = CleanHudDB.fadeChat == true
+  local questEnabled = CleanHudDB.fadeQuestTracker == true
+  if not chatEnabled and not questEnabled then return end
+  fadeScanElapsed = fadeScanElapsed + elapsed
+  if fadeScanElapsed >= 1 then
+    fadeScanElapsed = 0
+    ScanFadeWindows()
+  end
+  fadeUpdateElapsed = fadeUpdateElapsed + elapsed
+  if fadeUpdateElapsed < 0.05 then return end
+  elapsed = fadeUpdateElapsed
+  fadeUpdateElapsed = 0
+
+  local now = GetTime()
+  for _, controller in ipairs(fadeControllers) do
+    local controllerEnabled = questEnabled
+    if controller.kind == "chat" then controllerEnabled = chatEnabled end
+    if controllerEnabled then
+      local visible = true
+      if controller.root.IsVisible then
+        local visibleOK, result = pcall(controller.root.IsVisible, controller.root)
+        visible = visibleOK and result or false
+      end
+      if visible and not controller.wasVisible then
+        controller.lastActivity = now
+      end
+      controller.wasVisible = visible
+      local hovered = controller.kind == "quest" and controller.hoverCount > 0
+      if controller.kind == "chat" and visible then
+        for _, element in ipairs(controller.elements) do
+          if element.frame.IsMouseOver and element.frame:IsMouseOver() then
+            hovered = true
+            break
+          end
+        end
+      end
+      if hovered then controller.lastActivity = now end
+      local target = (hovered or now - controller.lastActivity < FADE_DELAY) and 1 or 0
+      local step = elapsed / FADE_DURATION
+      if controller.factor < target then
+        controller.factor = math.min(target, controller.factor + step)
+      elseif controller.factor > target then
+        controller.factor = math.max(target, controller.factor - step)
+      end
+      for _, element in ipairs(controller.elements) do
+        SetFrameAlpha(element.frame, element.alpha * controller.factor)
+      end
+    end
+  end
+end
 
 -- Blizzard kann das Zielfenster bei einer Zielauswahl erneut einblenden.
 -- Der Hook wendet die gespeicherte Einstellung auch auf dieses Einblenden an.
@@ -57,6 +265,7 @@ function module.Apply()
   if not CleanHudDB then
     return
   end
+  SetFadeEnabled()
   HookTargetFrame()
   if InCombatLockdown() then
     applyPending = true
@@ -88,6 +297,12 @@ end
 function module.OnLogin()
   MigrateOldOption()
   module.Apply()
+  if not idleFadeFrame then
+    idleFadeFrame = CreateFrame("Frame")
+    idleFadeFrame:SetScript("OnUpdate", function(_, elapsed)
+      UpdateFadeWindows(elapsed)
+    end)
+  end
   if not applyFrame then
     applyFrame = CreateFrame("Frame")
     applyFrame:RegisterEvent("PLAYER_REGEN_ENABLED")

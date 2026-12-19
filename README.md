@@ -1,47 +1,45 @@
-# CleanHud – Projektübersicht
+# CleanHud 1.0.0
 
-## Zweck
-
-CleanHud ist ein World of Warcraft: Forever-Addon für kompakte, konfigurierbare Lebens- und Ressourcenbögen. Es kann ausgewählte Standard-Unitframes ausblenden und eigene Anzeigen für Spieler, Begleiter, Ziel und Ziel des Ziels darstellen.
+CleanHud ist ein konfigurierbares HUD-Addon für World of Warcraft: Forever. Es zeigt Lebens- und Ressourcenwerte für Spieler, Begleiter, Ziel und Ziel des Ziels an und kann die zugehörigen Blizzard-Unitframes ausblenden.
 
 ## Funktionen
 
-- Vertikale Lebens- und Ressourcenbalken sowie Kugel- und Bogenformen; in der Kugel liegen Leben links und Ressource rechts.
-- Spieler-, Ziel- und Ziel-des-Ziels-Portraits mit Levelanzeige. Rare- und Elite-Gegner erhalten einen eingefärbten Lorbeerrahmen.
-- Aura-Container des Clients: Buffs und Debuffs am Zielportrait, Debuffs am Spielerportrait.
-- Halbtransparente Vorschau für eingehende direkte Heilungen hinter dem tatsächlichen Lebensbalken.
-- Werte als Prozent, Zahl oder beides; Leben und Ressource werden vertikal gestapelt und je Einheit seitlich am Bogen ausgerichtet.
-- Positionierung der Spieler-, Begleiter-, Ziel- und Ziel-des-Ziels-Gruppen per Drag-and-drop im Bearbeitungsmodus.
-- Secure-Klickbereiche an den Portraits; Rechtsklick auf das Spielerportrait öffnet das native Einheitenmenü.
-- Minimap-Schaltfläche zum Öffnen der Einstellungen.
-- Deutsche und englische Oberfläche, abhängig von der WoW-UI-Sprache.
-
-Die Heilungsvorschau verwendet die Vorhersage des Clients. Im Forever-Client sind dabei direkte Heilzauber erfasst; Heilung über Zeit und kanalisierte Heilung können fehlen.
-
-## Aufbau
-
-- `CleanHud.toc` enthält Metadaten, gespeicherte Variablen und die Ladefolge.
-- `Core.lua` erstellt den Addon-Namespace, initialisiert gespeicherte Einstellungen und registriert Slash-Befehle.
-- `Modules/Localization.lua` enthält die deutschen und englischen UI-Texte.
-- `Modules/ArcHud.lua` verwaltet Bögen, Werte, Portraits, Auren, Heilungsvorschau, Positionen und Klickbereiche.
-- `Modules/Visibility.lua` steuert das Ausblenden der Blizzard-Spieler- und Zielfenster.
-- `Modules/Options.lua` erstellt das Einstellungsfenster.
-- `Modules/MinimapButton.lua` verwaltet die Minimap-Schaltfläche.
-- `media/` enthält Arc-Texturen, den normalen Portrait-Ring und den Lorbeerrahmen.
+- Drei Darstellungsformen: **Balken**, **Kugel** und **Bogen**; Balken ist die Standardform. Bei Kugeln teilen sich Leben und Ressource eine Kugel.
+- Einstellbare Größe, Skalierung, Position, Deckkraft und Farben.
+- HUD-Gruppen, Werte und Portrait-Gruppen lassen sich im Bearbeitungsmodus getrennt verschieben; X- und Y-Positionen sind je Einheit einstellbar. Die Positionseinstellungen sind nach Spieler, Begleiter, Ziel und Ziel des Ziels gruppiert. Portrait, Stufe, der jeweilige Menüknopf und Aura-Zeilen bewegen sich gemeinsam.
+- Werte als Zahl, Prozentwert oder beides; Anzeigeoptionen sind je Einheit und Wert konfigurierbar.
+- Portraits und Stufen lassen sich für Spieler, Begleiter, Ziel und Ziel des Ziels einzeln steuern. Seltene und Elite-Gegner erhalten passend eingefärbte Portraitrahmen.
+- Ein **+** unter dem Spieler-, Begleiter- oder Ziel-Portrait öffnet das Einheiten-Kontextmenü. Ist eines dieser Portraits ausgeblendet, bleibt der Knopf an dessen Position verfügbar. Beim Ziel des Ziels gibt es keinen Menüknopf.
+- Buffs und Debuffs am Ziel sowie Debuffs am Spieler werden mit den nativen Aura-Containern des Clients angezeigt.
+- Eine Vorschau für eingehende direkte Heilungen wird hinter dem aktuellen Lebenswert dargestellt. Je nach Client-Version können Heilung über Zeit und kanalisierte Heilung fehlen.
+- Chat und Questtracker haben getrennte Optionen zum automatischen Ausblenden nach fünf Sekunden ohne Mauszeigerkontakt. Das Ausblenden des Questtrackers ist im Forever-Client derzeit noch nicht zuverlässig und kann je nach Client-Verhalten ausbleiben.
+- Das Einstellungsfenster bietet deutsch- und englischsprachige Texte und Hilfetexte. Die Einstellungen sind in Tabs angeordnet; Positionen haben zusätzliche Tabs für die vier Einheiten.
+- Die Minimap-Schaltfläche mit dem Dunkelwerk-Logo öffnet die Einstellungen.
 
 ## Bedienung
 
-Das Einstellungsfenster ist über `/chud options`, `/cleanhud options` oder die Minimap-Schaltfläche erreichbar. Im Bearbeitungsmodus lassen sich die HUD-Gruppen mit den eingeblendeten Kacheln verschieben.
+Öffne die Einstellungen über `/chud options`, `/cleanhud options` oder die Minimap-Schaltfläche. Im Bearbeitungsmodus kannst du die HUD-Gruppen mit den eingeblendeten Griffen verschieben.
 
 Weitere Befehle:
 
 - `/chud toggle` – HUD ein- oder ausschalten
 - `/chud preview` – Vorschauwerte anzeigen
 - `/chud size <n>` – HUD-Größe ändern
-- `/chud reset` – Arc-Einstellungen zurücksetzen
-- `/chudarc calib left|right start|finish|reverse <wert>` – Arc-Kalibrierung ändern
+- `/chud reset` – Bogenkalibrierung zurücksetzen
+- `/chudarc calib left|right start|finish|reverse <wert>` – Bogenkalibrierung ändern
 - `/chudarc calib reset` – Kalibrierung zurücksetzen
 
-## Laufzeit
+## Projektstruktur
 
-Die TOC-Datei verwendet Interface-Kennung `16001`. Geschützte Aktionen und Secure-Frames werden im Combat-Lockdown zurückgestellt. Auren werden über die WoW-Aura-Container angezeigt, ohne Aura-Daten im Lua-Code auszulesen. Die tatsächliche Darstellung sollte im WoW-Forever-Client geprüft werden.
+- `CleanHud.toc` enthält Metadaten, gespeicherte Variablen und die Ladefolge.
+- `Core.lua` richtet den Addon-Namespace ein, initialisiert gespeicherte Einstellungen und registriert Befehle.
+- `Modules/Localization.lua` enthält die deutschen und englischen UI-Texte.
+- `Modules/ArcHud.lua` verwaltet HUD-Formen, Werte, Portraits, Auren, Positionen und Klickaktionen.
+- `Modules/Visibility.lua` verwaltet das Ausblenden der Standard-Unitframes sowie Chat- und Questtracker-Optionen.
+- `Modules/Options.lua` erstellt das Einstellungsfenster.
+- `Modules/MinimapButton.lua` erstellt die Minimap-Schaltfläche.
+- `media/` enthält Logos und HUD-Texturen.
+
+## Hinweise zur Laufzeit
+
+CleanHud verwendet die Interface-Kennung `16001`. Geschützte Aktionen werden entsprechend den Einschränkungen des Clients behandelt. Aura-Anzeigen verwenden die nativen `AuraContainer`; geschützte Aura-Daten werden nicht in Lua ausgelesen. Gesundheits- und Vorhersagewerte werden an geeignete Anzeige-APIs weitergereicht. Die Darstellung und das Verhalten sollten im WoW-Forever-Client geprüft werden.
