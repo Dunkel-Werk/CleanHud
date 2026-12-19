@@ -31,6 +31,7 @@ local TOT_MARGIN = 10
 local TEXT_LABEL_WIDTH, TEXT_LABEL_GAP, TEXT_SCREEN_MARGIN = 68, 5, 6
 local TEXT_STACK_LINE_HEIGHT, TEXT_STACK_GAP = 14, 4
 local AURA_ICON_SIZE, AURA_ICON_GAP, AURA_ICON_LIMIT = 18, 1, 6
+local MENU_BUTTON_SIZE = 14
 
 local POWER_COLORS = {
   MANA = { 0.24, 0.52, 1.00 },
@@ -81,6 +82,7 @@ local defaults = {
   usePowerColor = false,
   powerColor = { r = 0.24, g = 0.52, b = 1 },
   showPlayerPortrait = true,
+  showPlayerLevel = true,
   fadeAtRest = false,
   idleAlpha = 0.45,
   textPlayerHealth = "percent",
@@ -90,10 +92,14 @@ local defaults = {
   textTargetHealth = "percent",
   textTargetPower = "value",
   showPet = true,
+  showPetPortrait = true,
+  showPetLevel = true,
   showTarget = true,
   showTargetPortrait = true,
+  showTargetLevel = true,
   showTargetTarget = true,
   showTargetTargetPortrait = true,
+  showTargetTargetLevel = true,
   textTotHealth = "none",
   textTotPower = "none",
   fillMode = "vertical",
@@ -112,6 +118,7 @@ local frame = nil
 local groups = {}
 local portraits = {}
 local clicks = {}
+local menuButtons = {}
 local clickPending = false
 local petShown = false
 local editMode = false
@@ -596,7 +603,8 @@ local function PortraitOffset(holder, side, size, xBase, ring)
   local sign = side == "left" and -1 or 1
   if mode == "sphere" then
     local dimension = math.max(24, size * 0.56)
-    return sign * dimension * 1.4, dimension / 2 + holder:GetHeight() / 2 + 26
+    local offset = holder:GetParent().prefix == "Pet" and 3.2 or 1.4
+    return sign * dimension * offset, dimension / 2 + holder:GetHeight() / 2 + 26
   end
   if mode == "vertical" then
     local levelHeight, levelGap = 14, 3
@@ -617,36 +625,120 @@ local function PlacePortrait(holder, side, size, xBase, ring)
   local x, y = PortraitOffset(holder, side, size, xBase, ring)
   holder:ClearAllPoints()
   holder:SetPoint("CENTER", holder:GetParent(), "CENTER", x, y)
-  if GetDB().fillMode == "vertical" or GetDB().fillMode == "linear" then
-    holder.level:ClearAllPoints()
-    holder.level:SetPoint("TOP", holder, "BOTTOM", 0, -3)
-    holder.level:SetJustifyH("CENTER")
-  end
+  holder.level:ClearAllPoints()
+  holder.level:SetPoint("TOP", holder, "BOTTOM", 0, -(MENU_BUTTON_SIZE - 4))
+  holder.level:SetJustifyH("CENTER")
 end
 
 -- Secure-Klick-Button fuer ein Unit-Portrait (Select/Menu/Tooltip).
+local function UnitPopupType(unit)
+  if UnitIsUnit(unit, "player") then return "SELF" end
+  if UnitIsUnit(unit, "vehicle") then return "VEHICLE" end
+  if UnitIsUnit(unit, "pet") then return "PET" end
+  if UnitIsOtherPlayersBattlePet and UnitIsOtherPlayersBattlePet(unit) then return "OTHERBATTLEPET" end
+  if UnitIsBattlePet and UnitIsBattlePet(unit) then return "BATTLEPET" end
+  if UnitIsOtherPlayersPet and UnitIsOtherPlayersPet(unit) then return "OTHERPET" end
+  if UnitIsPlayer(unit) then
+    if UnitInRaid(unit) then return "RAID_PLAYER" end
+    if UnitInParty(unit) then return "PARTY" end
+    return "PLAYER"
+  end
+  return "TARGET"
+end
+
+local function CreateUnitPopup(button, unit)
+  if not ToggleDropDownMenu then
+    return nil
+  end
+  if not (CreateFrame and UIDropDownMenu_Initialize and UnitPopup_ShowMenu) then
+    return nil
+  end
+  local dropdownName = button:GetName() .. "DropDown"
+  local dropdown = CreateFrame("Frame", dropdownName, UIParent, "UIDropDownMenuTemplate")
+  UIDropDownMenu_Initialize(dropdown, function(menu)
+    UnitPopup_ShowMenu(menu, UnitPopupType(unit), unit)
+  end, "MENU")
+  if UnitPopupFrames then
+    local registered = false
+    for _, name in ipairs(UnitPopupFrames) do
+      if name == dropdownName then registered = true; break end
+    end
+    if not registered then
+      UnitPopupFrames[#UnitPopupFrames + 1] = dropdownName
+    end
+  end
+  return function()
+    ToggleDropDownMenu(1, nil, dropdown, button:GetName(), 0, 0)
+  end
+end
+
 local function CreateUnitClick(unit)
   if clicks[unit] or not rawget(_G, "RegisterUnitWatch") then
     return clicks[unit]
   end
-  local button = CreateFrame("Button", "CleanHudClick" .. unit, UIParent, "SecureUnitButtonTemplate")
-  button:SetSize(40, 40)
+  local button = CreateFrame("Button", "CleanHudPortraitClick" .. unit, UIParent, "SecureUnitButtonTemplate")
+  local portrait = unit == "player" and portraits.player
+    or unit == "pet" and portraits.pet
+    or unit == "target" and portraits.target
+    or portraits.tot
+  button:SetSize(portrait:GetWidth(), portrait:GetHeight())
   button:SetFrameStrata("MEDIUM")
-  button:RegisterForClicks("AnyUp")
+  button:SetFrameLevel(UIParent:GetFrameLevel() + 10)
+  button:EnableMouse(true)
+  button:RegisterForClicks("LeftButtonUp")
   button:SetAttribute("unit", unit)
-  -- "target" ist der SecureAction-Typ; das unit-Attribut bestimmt das Ziel.
-  -- So funktioniert auch das Spielerportrait, dessen Unit-Token kein Aktionstyp ist.
   button:SetAttribute("*type1", "target")
-  button:SetAttribute("*type2", "togglemenu")
   button:SetScript("OnEnter", function(owner)
     GameTooltip_SetDefaultAnchor(GameTooltip, owner)
     GameTooltip:SetUnit(unit)
     GameTooltip:Show()
   end)
+  button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  clicks[unit] = button
+  return button
+end
+
+local function CreateMenuButton(unit)
+  if menuButtons[unit] or not rawget(_G, "RegisterUnitWatch") then
+    return menuButtons[unit]
+  end
+  local button = CreateFrame("Button", "CleanHudMenuButton" .. unit, UIParent, "SecureUnitButtonTemplate")
+  button:SetSize(MENU_BUTTON_SIZE, MENU_BUTTON_SIZE)
+  button:SetFrameStrata("MEDIUM")
+  button:SetFrameLevel(UIParent:GetFrameLevel() + 20)
+  button:EnableMouse(true)
+  local plus = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  plus:SetPoint("CENTER", button, "CENTER", 0, 0)
+  plus:SetFont(GameFontNormalSmall:GetFont(), 12, "THICKOUTLINE")
+  plus:SetText("+")
+  plus:SetTextColor(1, 0.82, 0.12)
+  plus:SetShadowOffset(0, 0)
+  local showMenu = CreateUnitPopup(button, unit)
+  if showMenu and SecureUnitButton_OnLoad then
+    SecureUnitButton_OnLoad(button, unit, showMenu)
+    button:SetAttribute("*type1", "menu")
+  else
+    button:RegisterForClicks("AnyUp")
+    button:SetAttribute("unit", unit)
+    button:SetAttribute("*type1", showMenu and "menu" or "togglemenu")
+    if showMenu then
+      button:SetAttribute("*type2", "menu")
+      button:SetAttribute("menu-function", showMenu)
+    else
+      button:SetAttribute("*type2", "togglemenu")
+    end
+  end
+  button:SetScript("OnEnter", function(owner)
+    plus:SetTextColor(1, 1, 0.75)
+    GameTooltip_SetDefaultAnchor(GameTooltip, owner)
+    GameTooltip:SetUnit(unit)
+    GameTooltip:Show()
+  end)
   button:SetScript("OnLeave", function()
+    plus:SetTextColor(1, 0.82, 0.12)
     GameTooltip:Hide()
   end)
-  clicks[unit] = button
+  menuButtons[unit] = button
   return button
 end
 
@@ -758,6 +850,9 @@ function module:UpdatePlayer()
   if not frame or not frame:IsShown() then
     return
   end
+  local db = GetDB()
+  local holder = portraits.player
+  holder.level:SetShown(db.showPlayerPortrait and db.showPlayerLevel)
   local group = groups.player
   if UnitIsDeadOrGhost("player") then
     if not editMode then
@@ -769,8 +864,7 @@ function module:UpdatePlayer()
     group:SetAlpha(1)
   end
   local powerType, token = Fill(group, "player")
-  local holder = portraits.player
-  local show = GetDB().showPlayerPortrait
+  local show = db.showPlayerPortrait
   holder:SetShown(show)
   if show then
     SetPortraitTexture(holder.portrait, "player")
@@ -804,6 +898,7 @@ function module:UpdateTarget()
   local holder = portraits.target
   local show = db.showTargetPortrait
   holder:SetShown(show)
+  holder.level:SetShown(show and db.showTargetLevel)
   if not show then
     return
   end
@@ -839,6 +934,7 @@ function module:UpdateTargetTarget()
   local holder = portraits.tot
   local holderShow = db.showTargetTargetPortrait
   holder:SetShown(holderShow)
+  holder.level:SetShown(holderShow and db.showTargetTargetLevel)
   if not holderShow then
     return
   end
@@ -873,6 +969,19 @@ function module:UpdatePet()
       ApplyFade(groups.pet, "pet", powerType, token)
     else
       groups.pet:SetAlpha(0.55)
+    end
+  end
+  local holder = portraits.pet
+  if holder then
+    local showPortrait = db.showPet and db.showPetPortrait and hasPet
+    holder:SetShown(showPortrait)
+    holder.level:SetShown(showPortrait and db.showPetLevel)
+    if showPortrait then
+      SetPortraitTexture(holder.portrait, "pet")
+      ApplyPortraitClassification(holder, "pet")
+      local level = UnitLevel("pet")
+      holder.level:SetText(level and level > 0 and tostring(level) or "??")
+      holder.level:SetTextColor(1, 0.82, 0)
     end
   end
 end
@@ -1042,9 +1151,8 @@ function module:PlaceTexts()
   PlaceTextPair(groups.pet.healthText, groups.pet.health, groups.pet.powerText, groups.pet.power, false)
 end
 
--- Klick-Button positionieren; ox/oy tragen die Gruppen-Verschiebung vor.
--- In Combat wird der Platz erst nach Combat-Ende nachgetragen.
-local function PlaceClick(unit, side, size, ring, ox, oy)
+-- Verdeckte Secure-Klickflaeche auf dem Portrait; links bleibt Anwaehlen moeglich.
+local function PlacePortraitClick(unit, side, size, ring, ox, oy)
   local button = clicks[unit]
   if not button then
     return
@@ -1055,14 +1163,38 @@ local function PlaceClick(unit, side, size, ring, ox, oy)
   end
   local db = GetDB()
   local portrait = unit == "player" and portraits.player
+    or unit == "pet" and portraits.pet
     or unit == "target" and portraits.target
     or portraits.tot
   local x, y = PortraitOffset(portrait, side, size, 0, ring)
+  button:SetSize(portrait:GetWidth(), portrait:GetHeight())
   button:SetScale(db.scale)
   button:ClearAllPoints()
   button:SetPoint("CENTER", UIParent, "CENTER",
     ((ox or 0) + x) * db.scale,
     ((oy or 0) + y) * db.scale)
+end
+
+-- Das Plus oeffnet das Einheitenmenue und bleibt vom Portrait-Schalter unabhaengig.
+local function PlaceMenuButton(unit, portraitVisible)
+  local button = menuButtons[unit]
+  if not button then return end
+  if InCombatLockdown() then
+    clickPending = true
+    return
+  end
+  local portrait = unit == "player" and portraits.player
+    or unit == "pet" and portraits.pet
+    or unit == "target" and portraits.target
+    or portraits.tot
+  button:ClearAllPoints()
+  -- Unter dem Portrait zentrieren; die Stufe wird darunter angeordnet.
+  button:SetScale(GetDB().scale)
+  if portraitVisible then
+    button:SetPoint("CENTER", portrait, "BOTTOM", 0, -7)
+  else
+    button:SetPoint("CENTER", portrait, "CENTER", 0, 0)
+  end
 end
 
 -- Komplettes Layout aus der DB: Plaetze, Skalen, Fuell-Modi, Portraits, Klicks.
@@ -1141,6 +1273,7 @@ function module:ApplySettings()
   module.ApplyBarFill(groups.tot.power.bar, totSide)
   -- Portraits.
   PlacePortrait(portraits.player, groups.player.health.side, size, 0, groups.player.health.ring)
+  PlacePortrait(portraits.pet, petSide, petSize, petX, groups.pet.health.ring)
   PlacePortrait(portraits.target, groups.target.health.side, size, 0, groups.target.health.ring)
   PlacePortrait(portraits.tot, totSide, totSize, totX, groups.tot.health.ring)
   -- Secure-Klick-Buttons duerfen im Combat-Lockdown weder erzeugt noch
@@ -1150,38 +1283,42 @@ function module:ApplySettings()
     clickPending = true
   else
     CreateUnitClick("player")
+    CreateUnitClick("pet")
     CreateUnitClick("target")
     CreateUnitClick("targettarget")
-    local playerButton = clicks.player
-    if playerButton then
-      if db.enabled and db.showPlayerPortrait then
-        RegisterUnitWatch(playerButton)
+    CreateMenuButton("player")
+    CreateMenuButton("pet")
+    CreateMenuButton("target")
+    CreateMenuButton("targettarget")
+    local function ConfigureUnitButton(button, visible)
+      if not button then return end
+      if visible then
+        RegisterUnitWatch(button)
       else
-        UnregisterUnitWatch(playerButton)
-        playerButton:Hide()
+        UnregisterUnitWatch(button)
+        button:Hide()
       end
-      PlaceClick("player", groups.player.health.side, size, groups.player.health.ring, db.playerOffsetX, db.playerOffsetY)
     end
-    local targetButton = clicks.target
-    if targetButton then
-      if db.enabled and db.showTarget and db.showTargetPortrait then
-        RegisterUnitWatch(targetButton)
-      else
-        UnregisterUnitWatch(targetButton)
-        targetButton:Hide()
-      end
-      PlaceClick("target", groups.target.health.side, size, groups.target.health.ring, db.targetOffsetX, db.targetOffsetY)
+    local function ConfigurePortrait(unit, portraitVisible, side, unitSize, ring, ox, oy)
+      ConfigureUnitButton(clicks[unit], db.enabled and portraitVisible)
+      PlacePortraitClick(unit, side, unitSize, ring, ox, oy)
     end
-    local totButton = clicks.targettarget
-    if totButton then
-      if db.enabled and db.showTargetTarget and db.showTargetTargetPortrait then
-        RegisterUnitWatch(totButton)
-      else
-        UnregisterUnitWatch(totButton)
-        totButton:Hide()
-      end
-      PlaceClick("targettarget", totSide, totSize, groups.tot.health.ring, db.totOffsetX, db.totOffsetY)
+    local function ConfigureMenu(unit, groupVisible, portraitVisible)
+      ConfigureUnitButton(menuButtons[unit], db.enabled and groupVisible)
+      PlaceMenuButton(unit, portraitVisible)
     end
+    ConfigurePortrait("player", db.showPlayerPortrait, groups.player.health.side, size,
+      groups.player.health.ring, db.playerOffsetX, db.playerOffsetY)
+    ConfigureMenu("player", true, db.showPlayerPortrait)
+    ConfigurePortrait("pet", db.showPet and db.showPetPortrait, petSide, petSize,
+      groups.pet.health.ring, db.petOffsetX, db.petOffsetY)
+    ConfigureMenu("pet", db.showPet, db.showPetPortrait)
+    ConfigurePortrait("target", db.showTarget and db.showTargetPortrait,
+      groups.target.health.side, size, groups.target.health.ring, db.targetOffsetX, db.targetOffsetY)
+    ConfigureMenu("target", db.showTarget, db.showTargetPortrait)
+    ConfigurePortrait("targettarget", db.showTargetTarget and db.showTargetTargetPortrait,
+      totSide, totSize, groups.tot.health.ring, db.totOffsetX, db.totOffsetY)
+    ConfigureMenu("targettarget", db.showTargetTarget, db.showTargetTargetPortrait)
   end
   self:BuildCurves()
   self:PlaceTexts()
@@ -1237,6 +1374,7 @@ module.OnLogin = function()
   groups.tot = CreateSide(frame, "Tot")
   groups.tot:Hide()
   portraits.player = CreatePortrait(groups.player, "Player", 40)
+  portraits.pet = CreatePortrait(groups.pet, "Pet", 32)
   portraits.target = CreatePortrait(groups.target, "Target", 40)
   portraits.tot = CreatePortrait(groups.tot, "Tot", 30)
   CreateAuraContainer(portraits.player, "player", "HARMFUL", "debuffs", 0)
@@ -1267,6 +1405,10 @@ module.OnLogin = function()
   frame:RegisterUnitEvent("UNIT_CLASSIFICATION_CHANGED", "target", "targettarget")
   local petEvents = CreateFrame("Frame", nil, frame)
   petEvents:RegisterUnitEvent("UNIT_PET", "player")
+  petEvents:RegisterUnitEvent("UNIT_LEVEL", "pet")
+  petEvents:RegisterUnitEvent("UNIT_PORTRAIT_UPDATE", "pet")
+  petEvents:RegisterUnitEvent("UNIT_FACTION", "pet")
+  petEvents:RegisterUnitEvent("UNIT_CLASSIFICATION_CHANGED", "pet")
   for _, event in ipairs(unitEvents) do
     petEvents:RegisterUnitEvent(event, "pet")
   end
