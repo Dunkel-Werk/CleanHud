@@ -63,9 +63,6 @@ local function WakeChat(controller)
   end
   controller.lastActivity = GetTime()
   controller.factor = 1
-  for _, element in ipairs(controller.elements) do
-    SetFrameAlpha(element.frame, element.alpha)
-  end
 end
 
 local function HookChatEditBox(controller, editBox)
@@ -281,8 +278,7 @@ local function UpdateFadeWindows(elapsed)
       end
       for _, element in ipairs(controller.elements) do
         local alpha = element.alpha * controller.factor
-        if controller.kind == "chat" and controller.editing
-          and (element.frame == controller.root or element.frame == controller.editBoxHooked) then
+        if controller.kind == "chat" and controller.editing then
           alpha = 1
         end
         SetFrameAlpha(element.frame, alpha)
