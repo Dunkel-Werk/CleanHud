@@ -1,0 +1,1382 @@
+-- CleanHud: ArcHud-Modul.
+-- Portiert aus CrescentHUD (MIT-Lizenz, Autor Nico) und in das CleanHud-Modul-System
+-- uebertragen. Zeigt Lebens-/Kraft-Arcs um den Charakter: links du, rechts das Ziel,
+-- daneben das Ziel des Ziels; Pet-Arcs innen an der eigenen Seite.
+--
+-- Hinweise zur Laufzeit:
+-- - Leben/Kraft sind in diesem Client "secret": Werte werden nie arithmetisch
+--   angefasst, sondern nur an StatusBar:SetValue/SetMinMaxValues, an Curves
+--   (UnitHealthPercent/UnitPowerPercent) und an FontString:SetFormattedText
+--   weitergegeben.
+-- - Arc-Fuellung: StatusBar im Radial-Modus mit Kalibrierung pro Seite.
+--   Feather bleibt 0: Feather fuellt die Fill-Enden ein und laesst buendig
+--   Arc-Enden als Luecke erscheinen (gewuenschter Fix gegen Ende-Luecken).
+-- - Kalibrierung live justierbar: /chudarc calib left|right start|finish|reverse <wert>.
+-- - Texturen liegen in CleanHud\media (aus CrescentHUD uebernommen).
+-- - Ziel des Ziels: Mini-Arc-Paar (55 %) plus Mini-Portrait rechts der Ziel-Arcs.
+
+local module = {}
+local L = CleanHud.L
+
+local MEDIA = "Interface\\AddOns\\CleanHud\\media\\"
+local TEXTURE_SIZE = 256
+local RING_RADIUS = { outer = 124 / TEXTURE_SIZE, inner = 110 / TEXTURE_SIZE }
+local BAR_WIDTH = 22
+local BAR_WIDTH_SCALE = 300
+local BAR_PAIR_CENTER, BAR_PAIR_DISTANCE = 26, 24
+local ARC_END = 0.41
+local PET_SCALE = 0.8
+local TOT_SCALE = 0.55
+local TOT_MARGIN = 10
+local TEXT_LABEL_WIDTH, TEXT_LABEL_GAP, TEXT_SCREEN_MARGIN = 68, 5, 6
+local TEXT_STACK_LINE_HEIGHT, TEXT_STACK_GAP = 14, 4
+local AURA_ICON_SIZE, AURA_ICON_GAP, AURA_ICON_LIMIT = 18, 1, 6
+
+local POWER_COLORS = {
+  MANA = { 0.24, 0.52, 1.00 },
+  RAGE = { 0.86, 0.22, 0.20 },
+  ENERGY = { 1.00, 0.80, 0.26 },
+  FOCUS = { 1.00, 0.56, 0.26 },
+  RUNIC_POWER = { 0.22, 0.80, 1.00 },
+}
+local DEFAULT_POWER_COLOR = { 0.75, 0.75, 0.80 }
+
+local RING_COLORS = {
+  -- Dieselben Metalle faerben Ring und Lorbeerkranz um das Portrait.
+  -- Rare: Silber, Elite/Worldboss: Gold, Rare-Elite: Roségold.
+  rare = { 0.78, 0.84, 0.92 },
+  elite = { 1.00, 0.72, 0.24 },
+  worldboss = { 1.00, 0.72, 0.24 },
+  rareelite = { 0.92, 0.52, 0.40 },
+}
+local DEFAULT_RING_COLOR = { 0.55, 0.55, 0.60 }
+
+local EMPTY_AT_REST = { RAGE = true, RUNIC_POWER = true }
+
+-- Vier Arc-Plaetze (links aussen/innen, rechts innen/aussen), Reihenfolge konfigurierbar.
+local ARC_SLOTS = { { "left", "outer" }, { "left", "inner" }, { "right", "inner" }, { "right", "outer" } }
+local ARC_KEYS = { "myPower", "myHealth", "targetHealth", "targetPower" }
+
+local defaults = {
+  dbVersion = 3,
+  enabled = true,
+  scale = 1,
+  size = 300,
+  -- Individuelle Verschiebungen der vier Arc-Gruppen (relativ zum Hauptframe,
+  -- justierbar per Slidern im Optionen-Bereich "Position der Gruppen").
+  playerOffsetX = 0,
+  playerOffsetY = 0,
+  petOffsetX = 0,
+  petOffsetY = 0,
+  targetOffsetX = 0,
+  targetOffsetY = 0,
+  totOffsetX = 0,
+  totOffsetY = 0,
+  arcOrder = table.concat(ARC_KEYS, ","),
+  alphaCombat = 1,
+  alphaTarget = 1,
+  alphaRest = 1,
+  useHealthColor = false,
+  healthColor = { r = 0.36, g = 0.79, b = 0.43 },
+  usePowerColor = false,
+  powerColor = { r = 0.24, g = 0.52, b = 1 },
+  showPlayerPortrait = true,
+  fadeAtRest = false,
+  idleAlpha = 0.45,
+  textPlayerHealth = "percent",
+  textPlayerPower = "value",
+  textPetHealth = "percent",
+  textPetPower = "value",
+  textTargetHealth = "percent",
+  textTargetPower = "value",
+  showPet = true,
+  showTarget = true,
+  showTargetPortrait = true,
+  showTargetTarget = true,
+  showTargetTargetPortrait = true,
+  textTotHealth = "none",
+  textTotPower = "none",
+  fillMode = "vertical",
+  fillFeather = 0,
+  -- Kalibrierung aus den TGA-Texturen gemessen (Union Track+Fill plus eps):
+  -- so fuellt 100 % den Rillenkanal bis in beide Enden. Zu viel Fenstergroesse
+  -- ist unkritisch, Textur-Alpha masziert den Ueberschuss weg.
+  calibration = {
+    left = { start = 0.0783, finish = 0.6565, reverse = false },
+    right = { start = 0.9217, finish = 0.6565, reverse = true },
+  },
+}
+
+-- UI-Referenzen (lokal, damit nichts global leakt).
+local frame = nil
+local groups = {}
+local portraits = {}
+local clicks = {}
+local clickPending = false
+local petShown = false
+local editMode = false
+local dragEntries = {}
+local issecretvalue = issecretvalue or function()
+  return false
+end
+
+---Liefert den Modul-DB-Zweig.
+local function GetDB()
+  return CleanHudDB.arcs
+end
+
+-- Mergt fehlende Default-Keys in CleanHudDB.arcs.
+local function EnsureDefaults()
+  CleanHudDB.arcs = CleanHudDB.arcs or {}
+  local db = CleanHudDB.arcs
+  local oldVersion = db.dbVersion or 1
+  if db.fillMode == "triangle" then
+    db.fillMode = "vertical"
+  end
+  -- Migration: eigenes Spieler-Portrait ist seit DB-Version 2 Standard an.
+  -- Muss VOR dem Merge laufen, sonst deckt der neue Default-Key die Migration.
+  if oldVersion < 2 then
+    db.showPlayerPortrait = true
+  end
+  -- Migration: globale Verschiebungen in die vier unabhaengigen Gruppen uebernehmen.
+  -- Der globale Bogenabstand wird entfernt; gespeicherte Layouts behalten ihre Position.
+  if oldVersion < 3 then
+    local offsetX = tonumber(db.offsetX) or 0
+    local offsetY = tonumber(db.offsetY) or 0
+    for _, prefix in ipairs({ "player", "pet", "target", "tot" }) do
+      local xKey, yKey = prefix .. "OffsetX", prefix .. "OffsetY"
+      db[xKey] = (tonumber(db[xKey]) or 0) + offsetX
+      db[yKey] = (tonumber(db[yKey]) or 0) + offsetY
+    end
+    db.offsetX, db.offsetY, db.arcGap = nil, nil, nil
+  end
+  local function Merge(db, defs)
+    for key, value in pairs(defs) do
+      if type(value) == "table" then
+        if type(db[key]) ~= "table" then
+          db[key] = {}
+        end
+        Merge(db[key], value)
+      elseif db[key] == nil then
+        db[key] = value
+      end
+    end
+  end
+  Merge(CleanHudDB.arcs, defaults)
+  -- Migration: gespeicherte Altkalibrierung (0.09/0.68 bzw. 0.91/0.68) durch die
+  -- aus den Texturen gemessenen Werte ersetzen, damit 100 % den Kanal voll fuellen.
+  local cal = CleanHudDB.arcs.calibration
+  local left, right = cal.left, cal.right
+  if type(left) == "table" and left.start == 0.09 and left.finish == 0.68 and left.reverse == false then
+    left.start, left.finish = 0.0783, 0.6565
+  end
+  if type(right) == "table" and right.start == 0.91 and right.finish == 0.68 and right.reverse == true then
+    right.start, right.finish = 0.9217, 0.6565
+  end
+end
+
+local curves = {}
+
+local function ColorCurve(points, curveType)
+  local curve = C_CurveUtil.CreateColorCurve()
+  curve:SetType(curveType or Enum.LuaCurveType.Linear)
+  for _, p in ipairs(points) do
+    curve:AddPoint(p[1], CreateColor(p[2], p[3], p[4], p[5] or 1))
+  end
+  return curve
+end
+
+---Baut/aktualisiert die Farb- und Alpha-Kurven (Idle-Fade haengt an idleAlpha).
+function module:BuildCurves()
+  local db = GetDB()
+  local idle = db.idleAlpha
+  local healthColor = db.healthColor
+  curves.healthColor = ColorCurve({
+    { 0.00, 0.85, 0.20, 0.18 },
+    { 0.35, 0.95, 0.62, 0.20 },
+    { 0.70, 0.46, 0.80, 0.36 },
+    { 1.00, 0.36, 0.79, 0.43 },
+  })
+  curves.customHealthColor = ColorCurve({
+    { 0.00, 1.00, 0.00, 0.00 },
+    { 0.25, healthColor.r, healthColor.g, healthColor.b },
+    { 1.00, healthColor.r, healthColor.g, healthColor.b },
+  }, Enum.LuaCurveType.Step)
+  curves.fadeFull = ColorCurve({ { 0, 1, 1, 1, 1 }, { 0.995, 1, 1, 1, idle } }, Enum.LuaCurveType.Step)
+  curves.fadeEmpty = ColorCurve({ { 0, 1, 1, 1, idle }, { 0.005, 1, 1, 1, 1 } }, Enum.LuaCurveType.Step)
+end
+
+local function Alpha(colorResult)
+  local _, _, _, a = colorResult:GetRGBA()
+  return a
+end
+
+-- Ein Arc: Track-Textur + StatusBar mit Fill-Textur.
+local function CreateArc(parent, name)
+  local arc = CreateFrame("Frame", "CleanHudArc" .. name, parent)
+  arc:SetAllPoints()
+  arc:EnableMouse(false)
+  local track = arc:CreateTexture(nil, "BACKGROUND")
+  track:SetAllPoints()
+  local prediction = CreateFrame("StatusBar", nil, arc)
+  prediction:SetAllPoints()
+  prediction:SetMinMaxValues(0, 1)
+  prediction:SetValue(0)
+  local bar = CreateFrame("StatusBar", nil, arc)
+  bar:SetAllPoints()
+  bar:SetMinMaxValues(0, 1)
+  bar:SetValue(0)
+  prediction:SetFrameLevel(arc:GetFrameLevel() + 1)
+  bar:SetFrameLevel(prediction:GetFrameLevel() + 1)
+  arc.track = track
+  arc.prediction = prediction
+  arc.bar = bar
+  bar.predictionBar = prediction
+  arc.isHealth = false
+  arc.gloss = bar:CreateTexture(nil, "OVERLAY")
+  arc.gloss:SetAllPoints(bar)
+  arc.gloss:Hide()
+  return arc
+end
+
+-- Legt einen Arc auf Seite/Ring und verschiebt ihn horizontal um x (px).
+local function PlaceArc(arc, side, ring, x, size)
+  local mode = GetDB().fillMode
+  if mode == "linear" then mode = "vertical" end -- alter Speicherstand
+  arc.side, arc.ring = side, ring
+  if mode == "sphere" or mode == "vertical" then
+    local textureName = mode == "vertical" and "bar" or mode
+    arc.track:SetTexture(MEDIA .. "shape_track_" .. textureName)
+    if mode == "sphere" then
+      local half = arc.isHealth and "left" or "right"
+      if arc.isHealth then arc.track:Show() else arc.track:Hide() end
+      arc.prediction:SetStatusBarTexture(MEDIA .. "shape_fill_sphere_" .. half)
+      arc.bar:SetStatusBarTexture(MEDIA .. "shape_fill_sphere_" .. half)
+      if arc.isHealth then
+        arc.gloss:Hide()
+      else
+        arc.gloss:SetTexture(MEDIA .. "shape_gloss_sphere")
+        arc.gloss:Show()
+      end
+    else
+      arc.track:Show()
+      arc.prediction:SetStatusBarTexture(MEDIA .. "shape_fill_" .. textureName)
+      arc.bar:SetStatusBarTexture(MEDIA .. "shape_fill_" .. textureName)
+      arc.gloss:Hide()
+    end
+  else
+    arc.track:Show()
+    arc.track:SetTexture(MEDIA .. "arc_track_" .. side .. "_" .. ring)
+    arc.prediction:SetStatusBarTexture(MEDIA .. "arc_fill_" .. side .. "_" .. ring)
+    arc.bar:SetStatusBarTexture(MEDIA .. "arc_fill_" .. side .. "_" .. ring)
+    arc.gloss:Hide()
+  end
+  arc:ClearAllPoints()
+  if mode == "vertical" then
+    local sign = side == "left" and -1 or 1
+    local width, height = BAR_WIDTH * size / BAR_WIDTH_SCALE, size * 0.62
+    local currentGap = math.max(0, BAR_PAIR_DISTANCE - width)
+    local centerDistance = BAR_PAIR_DISTANCE - currentGap * 0.5
+    local offset = BAR_PAIR_CENTER + (ring == "outer" and centerDistance or -centerDistance) / 2
+    if arc:GetParent().prefix == "Pet" then offset = offset + 34 end
+    local centerX = sign * offset
+    arc:SetSize(width, height)
+    arc.x = centerX
+    arc:SetPoint("CENTER", arc:GetParent(), "CENTER", centerX, 0)
+  elseif mode == "sphere" then
+    local sign = side == "left" and -1 or 1
+    local dimension = math.max(24, size * 0.56)
+    local offset = dimension * 1.4
+    if arc:GetParent().prefix == "Pet" then offset = dimension * 3.2 end
+    local centerX = sign * offset
+    arc:SetSize(dimension, dimension)
+    arc.x = centerX
+    arc:SetPoint("CENTER", arc:GetParent(), "CENTER", centerX, 0)
+  else
+    arc:SetSize(size, size)
+    arc.x = x
+    arc:SetPoint("CENTER", arc:GetParent(), "CENTER", x, 0)
+  end
+end
+
+local function CreateText(parent)
+  local text = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  text:SetJustifyH("CENTER")
+  text:SetJustifyV("MIDDLE")
+  text:SetShadowOffset(1, -1)
+  text:SetShadowColor(0, 0, 0, 0.9)
+  return text
+end
+
+-- Punkt auf einem Arc-Ende (f = Rundungsfraktion), bezogen auf das Zentrum.
+local function EndPoint(side, ring, f, size)
+  local t = f * 2 * math.pi
+  local r = RING_RADIUS[ring] * size
+  local x, y = r * math.sin(t), -r * math.cos(t)
+  return side == "left" and -x or x, y
+end
+
+---Wendet den Fuell-Modus an: radial mit Kalibrierung, sonst linear.
+---Feather kommt aus der DB (Default 0) — siehe Dateikopf.
+function module.ApplyBarFill(bar, side)
+  local db = GetDB()
+  local function Apply(barToApply)
+    local texture = barToApply:GetStatusBarTexture()
+    local mode = db.fillMode == "linear" and "vertical" or db.fillMode
+    local radial = mode == "radial" and Enum.StatusBarRenderMode and barToApply.SetRenderMode
+    if radial then
+      barToApply:SetRenderMode(Enum.StatusBarRenderMode.Radial)
+      if texture then
+        local cal = db.calibration[side]
+        texture:SetRadialProgressBarStartOffset(cal.start)
+        texture:SetRadialProgressBarEndOffset(cal.finish)
+        texture:SetRadialProgressBarReverse(cal.reverse)
+        texture:SetRadialProgressBarFeather(db.fillFeather)
+      end
+    else
+      if barToApply.SetRenderMode and Enum.StatusBarRenderMode then
+        barToApply:SetRenderMode(Enum.StatusBarRenderMode.Linear)
+      end
+      if texture and texture.ClearRadialProgressBar then
+        texture:ClearRadialProgressBar()
+      end
+      barToApply:SetOrientation("VERTICAL")
+    end
+  end
+  Apply(bar)
+  if bar.predictionBar then
+    Apply(bar.predictionBar)
+  end
+end
+
+-- Eine Seite: zwei Arcs (Leben innen, Kraft aussen) plus zwei Zahlen.
+local function CreateSide(parent, prefix)
+  local group = CreateFrame("Frame", "CleanHudSide" .. prefix, parent)
+  group:SetAllPoints()
+  group:EnableMouse(false)
+  group.prefix = prefix
+  group.health = CreateArc(group, prefix .. "Health")
+  group.power = CreateArc(group, prefix .. "Power")
+  group.health.isHealth = true
+  group.healthText = CreateText(group.health)
+  group.powerText = CreateText(group.power)
+  return group
+end
+
+-- Leben und Kraft teilen sich eine Spalte und werden vertikal gestapelt.
+local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferLeft)
+  local firstCenterX = firstArc:GetCenter()
+  local secondCenterX = secondArc:GetCenter()
+  if not firstCenterX or not secondCenterX then
+    return
+  end
+  local pairCenterX = (firstCenterX + secondCenterX) / 2
+  local arcScale = firstArc:GetEffectiveScale()
+  local uiScale = UIParent:GetEffectiveScale()
+  local scaleRatio = arcScale / uiScale
+  local textWidth = TEXT_LABEL_WIDTH * firstText:GetEffectiveScale() / uiScale
+  local screenPairCenterX = pairCenterX * scaleRatio
+  local mode = GetDB().fillMode
+  local isSphere = mode == "sphere"
+  local isVertical = mode == "vertical" or mode == "linear"
+  local pairHalfWidth = math.max(
+    math.abs(firstCenterX - pairCenterX) + firstArc:GetWidth() / 2,
+    math.abs(secondCenterX - pairCenterX) + secondArc:GetWidth() / 2)
+  local textGap = isVertical and (pairHalfWidth + TEXT_LABEL_GAP)
+    or (isSphere and (firstArc:GetWidth() / 2 + TEXT_LABEL_GAP) or TEXT_LABEL_GAP)
+  local leftRightEdge = screenPairCenterX - textGap * scaleRatio
+  local rightLeftEdge = screenPairCenterX + textGap * scaleRatio
+  local screenWidth = UIParent:GetWidth()
+  local leftFits = leftRightEdge - textWidth >= TEXT_SCREEN_MARGIN
+  local rightFits = rightLeftEdge + textWidth <= screenWidth - TEXT_SCREEN_MARGIN
+  local useLeft
+  if isSphere and firstArc.side == "left" and leftFits then
+    useLeft = true
+  elseif isSphere and firstArc.side == "right" and rightFits then
+    useLeft = false
+  elseif preferLeft and leftFits then
+    useLeft = true
+  elseif not preferLeft and rightFits then
+    useLeft = false
+  elseif leftFits then
+    useLeft = true
+  elseif rightFits then
+    useLeft = false
+  else
+    local leftSpace = leftRightEdge - textWidth - TEXT_SCREEN_MARGIN
+    local rightSpace = screenWidth - TEXT_SCREEN_MARGIN - rightLeftEdge - textWidth
+    useLeft = leftSpace > rightSpace or (leftSpace == rightSpace and preferLeft)
+  end
+
+  local db = GetDB()
+  local firstMode = db["text" .. firstArc:GetParent().prefix .. "Health"]
+  local secondMode = db["text" .. secondArc:GetParent().prefix .. "Power"]
+  local function LineCount(mode)
+    if mode == "both" then return 2 end
+    if mode == "none" then return 0 end
+    return 1
+  end
+  local stackOffset = (TEXT_STACK_LINE_HEIGHT * (LineCount(firstMode) + LineCount(secondMode))) / 4
+    + TEXT_STACK_GAP / 2
+  local anchor = useLeft and "RIGHT" or "LEFT"
+  local proximity
+  if isVertical then
+    proximity = 0
+  elseif isSphere then
+    proximity = firstArc:GetWidth() / 2 + TEXT_LABEL_GAP
+  else
+    proximity = math.max(
+      RING_RADIUS[firstArc.ring] * firstArc:GetWidth(),
+      RING_RADIUS[secondArc.ring] * secondArc:GetWidth()) * 0.70
+  end
+  local barDirection = firstArc.side == "right" and 1 or -1
+  local desiredAnchorX
+  if isVertical then
+    local leftEdge = math.min(
+      firstCenterX - firstArc:GetWidth() / 2,
+      secondCenterX - secondArc:GetWidth() / 2)
+    local rightEdge = math.max(
+      firstCenterX + firstArc:GetWidth() / 2,
+      secondCenterX + secondArc:GetWidth() / 2)
+    desiredAnchorX = useLeft and (leftEdge - TEXT_LABEL_GAP) or (rightEdge + TEXT_LABEL_GAP)
+  elseif isSphere then
+    desiredAnchorX = pairCenterX + (useLeft and -proximity or proximity)
+  else
+    desiredAnchorX = pairCenterX + (useLeft and -TEXT_LABEL_GAP or TEXT_LABEL_GAP)
+      + barDirection * proximity
+  end
+  firstText:SetWidth(TEXT_LABEL_WIDTH)
+  secondText:SetWidth(TEXT_LABEL_WIDTH)
+  firstText:SetJustifyH(useLeft and "RIGHT" or "LEFT")
+  secondText:SetJustifyH(useLeft and "RIGHT" or "LEFT")
+  firstText:ClearAllPoints()
+  secondText:ClearAllPoints()
+  firstText:SetPoint(anchor, firstArc, "CENTER", desiredAnchorX - firstCenterX, stackOffset)
+  secondText:SetPoint(anchor, secondArc, "CENTER", desiredAnchorX - secondCenterX, -stackOffset)
+end
+
+-- Rundes Portrait mit Aro und Level; Groesse frei waehlbar.
+local function CreatePortrait(parent, prefix, holderSize)
+  local holder = CreateFrame("Frame", "CleanHud" .. prefix .. "Portrait", parent)
+  holder:SetSize(holderSize, holderSize)
+  holder:EnableMouse(false)
+  local portrait = holder:CreateTexture(nil, "ARTWORK")
+  portrait:SetPoint("CENTER")
+  portrait:SetSize(holderSize - 6, holderSize - 6)
+  local ring = holder:CreateTexture(nil, "OVERLAY")
+  ring:SetAllPoints()
+  ring:SetTexture(MEDIA .. "portrait_ring")
+  local laurel = holder:CreateTexture(nil, "OVERLAY", nil, 7)
+  laurel:SetPoint("CENTER")
+  laurel:SetSize(holderSize * 1.5, holderSize * 1.5)
+  laurel:SetTexture(MEDIA .. "portrait_laurel")
+  laurel:Hide()
+  local level = holder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  level:SetSize(holderSize, 14)
+  level:SetJustifyH("CENTER")
+  level:SetJustifyV("MIDDLE")
+  -- Unter dem Portrait zentrieren und etwas Luft zum Ring lassen.
+  level:SetPoint("TOP", holder, "BOTTOM", 0, -6)
+  level:SetShadowOffset(1, -1)
+  level:SetShadowColor(0, 0, 0, 1)
+  holder.portrait = portrait
+  holder.ring = ring
+  holder.laurel = laurel
+  holder.level = level
+  holder.auras = {}
+  return holder
+end
+
+local function ApplyPortraitClassification(holder, unit)
+  local classification = UnitClassification(unit)
+  local color = RING_COLORS[classification]
+  if color then
+    holder.ring:SetVertexColor(color[1], color[2], color[3], 1)
+    holder.ring:Show()
+    holder.laurel:SetVertexColor(color[1], color[2], color[3], 1)
+    holder.laurel:Show()
+  else
+    holder.laurel:Hide()
+    local red, green, blue, alpha = UnitSelectionColor(unit)
+    if red and green and blue then
+      holder.ring:SetVertexColor(red, green, blue, alpha or 1)
+    else
+      holder.ring:SetVertexColor(DEFAULT_RING_COLOR[1], DEFAULT_RING_COLOR[2], DEFAULT_RING_COLOR[3], 1)
+    end
+    holder.ring:Show()
+  end
+end
+
+-- Kleine Aura-Icons neben den Portraits. Ziel: hilfreiche und schaedliche
+-- Auren; Spieler: ausschliesslich schaedliche Auren.
+local function CreateAuraContainer(holder, unit, filter, key, y)
+  if C_AddOns and C_AddOns.LoadAddOn then
+    pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer")
+  end
+  if not CreateFrame or not AuraContainerSortMethod or not AuraContainerSortDirection then
+    return nil
+  end
+  local ok, container = pcall(CreateFrame, "AuraContainer", nil, holder, "CustomAuraContainerTemplate")
+  if not ok or not container then
+    return nil
+  end
+  container:SetSize(1, 1)
+  if container.SetFlowLayoutAnchorPoint then
+    container:SetFlowLayoutAnchorPoint("BOTTOMLEFT")
+  end
+  if container.SetFlowLayoutGrowthDirection then
+    container:SetFlowLayoutGrowthDirection(1, 1)
+  end
+  if container.SetFlowLayoutAxis and AnchorUtil and AnchorUtil.FlowLayoutAxis then
+    container:SetFlowLayoutAxis(AnchorUtil.FlowLayoutAxis.Horizontal)
+  end
+  if container.SetFlowLayoutPadding then
+    container:SetFlowLayoutPadding(0, 0, 0, 0)
+  end
+  container:ClearAllPoints()
+  container:SetPoint("BOTTOM", holder, "TOP", 0, y)
+  container:AddAuraGroup(key, filter, {
+    maxFrameCount = AURA_ICON_LIMIT,
+    sortMethod = AuraContainerSortMethod.Default,
+    sortDirection = AuraContainerSortDirection.Normal,
+    layout = {
+      elementWidth = AURA_ICON_SIZE,
+      elementHeight = AURA_ICON_SIZE,
+      elementSpacing = AURA_ICON_GAP,
+      lineSpacing = AURA_ICON_GAP,
+    },
+    initializeFrame = function(button)
+      button:SetSize(AURA_ICON_SIZE, AURA_ICON_SIZE)
+      local icon = button:CreateTexture(nil, "ARTWORK")
+      icon:SetAllPoints(button)
+      button:SetIcon(icon)
+      local count = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+      count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 1, -1)
+      count:SetShadowOffset(1, -1)
+      button:SetApplicationCount(count)
+    end,
+  })
+  container:SetUnit(unit)
+  holder.auras[key] = container
+  return container
+end
+
+local function UpdateAuras()
+  local db = GetDB()
+  local playerDebuffs = portraits.player and portraits.player.auras.debuffs
+  local targetBuffs = portraits.target and portraits.target.auras.buffs
+  local targetDebuffs = portraits.target and portraits.target.auras.debuffs
+  if playerDebuffs then
+    playerDebuffs:SetShown(db.enabled and db.showPlayerPortrait and UnitExists("player"))
+  end
+  local showTarget = db.enabled and db.showTarget and db.showTargetPortrait and UnitExists("target")
+  if targetBuffs then targetBuffs:SetShown(showTarget) end
+  if targetDebuffs then targetDebuffs:SetShown(showTarget) end
+end
+
+module.UpdateAuras = UpdateAuras
+
+local function RefreshTargetAuras()
+  local holder = portraits.target
+  if not holder then
+    return
+  end
+  for _, key in ipairs({ "buffs", "debuffs" }) do
+    local container = holder.auras[key]
+    if container and container.UpdateAllAuras then
+      pcall(container.UpdateAllAuras, container)
+    end
+  end
+end
+
+-- Liefert Portrait-Offset fuer HUD und Secure-Klickflaeche.
+local function PortraitOffset(holder, side, size, xBase, ring)
+  local mode = GetDB().fillMode
+  if mode == "linear" then mode = "vertical" end
+  local sign = side == "left" and -1 or 1
+  if mode == "sphere" then
+    local dimension = math.max(24, size * 0.56)
+    return sign * dimension * 1.4, dimension / 2 + holder:GetHeight() / 2 + 26
+  end
+  if mode == "vertical" then
+    local levelHeight, levelGap = 14, 3
+    local barHeight = size * 0.62
+    local portraitY = barHeight / 2 + levelHeight + 2 * levelGap + holder:GetHeight() / 2
+    local group = holder:GetParent()
+    local healthX = group.health and group.health.x or 0
+    local powerX = group.power and group.power.x or 0
+    return (healthX + powerX) / 2, portraitY
+  end
+  local x, y = EndPoint(side, "outer", ARC_END, size)
+  local towardCenter = side == "left" and 1 or -1
+  return xBase + x + towardCenter * (holder:GetWidth() / 2 + 12), y + 8
+end
+
+-- Portrait bei Kugeln ueber dem Orb, bei anderen Formen neben dem Gefaess oder Arc.
+local function PlacePortrait(holder, side, size, xBase, ring)
+  local x, y = PortraitOffset(holder, side, size, xBase, ring)
+  holder:ClearAllPoints()
+  holder:SetPoint("CENTER", holder:GetParent(), "CENTER", x, y)
+  if GetDB().fillMode == "vertical" or GetDB().fillMode == "linear" then
+    holder.level:ClearAllPoints()
+    holder.level:SetPoint("TOP", holder, "BOTTOM", 0, -3)
+    holder.level:SetJustifyH("CENTER")
+  end
+end
+
+-- Secure-Klick-Button fuer ein Unit-Portrait (Select/Menu/Tooltip).
+local function CreateUnitClick(unit)
+  if clicks[unit] or not rawget(_G, "RegisterUnitWatch") then
+    return clicks[unit]
+  end
+  local button = CreateFrame("Button", "CleanHudClick" .. unit, UIParent, "SecureUnitButtonTemplate")
+  button:SetSize(40, 40)
+  button:SetFrameStrata("MEDIUM")
+  button:RegisterForClicks("AnyUp")
+  button:SetAttribute("unit", unit)
+  -- "target" ist der SecureAction-Typ; das unit-Attribut bestimmt das Ziel.
+  -- So funktioniert auch das Spielerportrait, dessen Unit-Token kein Aktionstyp ist.
+  button:SetAttribute("*type1", "target")
+  button:SetAttribute("*type2", "togglemenu")
+  button:SetScript("OnEnter", function(owner)
+    GameTooltip_SetDefaultAnchor(GameTooltip, owner)
+    GameTooltip:SetUnit(unit)
+    GameTooltip:Show()
+  end)
+  button:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  clicks[unit] = button
+  return button
+end
+
+-- Zahl neben dem Arc; Wert/Prozent koennen secret sein und werden nur durchgereicht.
+local function WriteText(fontString, mode, value, percent)
+  if mode == "percent" then
+    fontString:SetFormattedText("%.0f%%", percent())
+  elseif mode == "value" then
+    fontString:SetFormattedText("%s", AbbreviateNumbers(value()))
+  elseif mode == "both" then
+    fontString:SetFormattedText("%s\n%.0f%%", AbbreviateNumbers(value()), percent())
+  else
+    fontString:SetText("")
+  end
+end
+
+-- Fuellt die beiden Arcs einer Seite mit Daten einer Unit; liefert den Kraft-Token.
+local function Fill(group, unit)
+  local db = GetDB()
+  local smooth = Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.ExponentialEaseOut or 1
+  local health = group.health.bar
+  local maxHealth = UnitHealthMax(unit)
+  health:SetMinMaxValues(0, maxHealth, smooth)
+  health:SetValue(UnitHealth(unit, false), smooth)
+  local prediction = group.health.prediction
+  prediction:SetMinMaxValues(0, maxHealth, smooth)
+  prediction:SetValue(UnitHealth(unit, true), smooth)
+  local healthColor = db.useHealthColor
+    and UnitHealthPercent(unit, false, curves.customHealthColor)
+    or UnitHealthPercent(unit, false, curves.healthColor)
+  local healthR, healthG, healthB, healthA = healthColor:GetRGBA()
+  health:SetStatusBarColor(healthR, healthG, healthB, healthA)
+  prediction:SetStatusBarColor(healthR, healthG, healthB, 0.42)
+  group.healthText:SetTextColor(healthR, healthG, healthB, healthA)
+  local powerType, token = UnitPowerType(unit)
+  -- Units ohne Ressource (z. B. viele NPCs) zeigen keinen Kraft-Arc.
+  group.power:SetShown(token ~= nil and token ~= "NONE" and token ~= "")
+  local color = POWER_COLORS[token] or DEFAULT_POWER_COLOR
+  if db.usePowerColor then
+    local custom = db.powerColor
+    color = { custom.r, custom.g, custom.b }
+  end
+  local power = group.power.bar
+  power:SetMinMaxValues(0, UnitPowerMax(unit, powerType), smooth)
+  power:SetValue(UnitPower(unit, powerType), smooth)
+  power:SetStatusBarColor(color[1], color[2], color[3], 1)
+  WriteText(group.healthText, db["text" .. group.prefix .. "Health"], function()
+    return UnitHealth(unit, false)
+  end, function()
+    return UnitHealthPercent(unit, false, CurveConstants.ScaleTo100)
+  end)
+  WriteText(group.powerText, db["text" .. group.prefix .. "Power"], function()
+    return UnitPower(unit, powerType)
+  end, function()
+    return UnitPowerPercent(unit, powerType, false, CurveConstants.ScaleTo100)
+  end)
+  group.powerText:SetTextColor(color[1], color[2], color[3])
+  return powerType, token
+end
+
+-- true, wenn gekaempft wird oder ein lebender Angreifer als Ziel dient.
+local function Engaged()
+  if InCombatLockdown() or UnitAffectingCombat("player") then
+    return true
+  end
+  return UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDeadOrGhost("target")
+end
+
+-- Idle-Fade der Arcs einer Seite (nur wenn Option aktiv und nicht im Kampf).
+local function ApplyFade(group, unit, powerType, token)
+  if not GetDB().fadeAtRest or Engaged() then
+    group.health:SetAlpha(1)
+    group.power:SetAlpha(1)
+    return
+  end
+  group.health:SetAlpha(Alpha(UnitHealthPercent(unit, false, curves.fadeFull)))
+  local fade = EMPTY_AT_REST[token] and curves.fadeEmpty or curves.fadeFull
+  group.power:SetAlpha(Alpha(UnitPowerPercent(unit, powerType, false, fade)))
+end
+
+-- true, wenn unit identisch mit player/target/pet ist (Logik fuer targettarget).
+-- Achtung: In diesem Client sind UnitGUID (secret string) UND UnitIsUnit
+-- (secret boolean) secret-geschuetzt; Lua-Tests darauf sind verboten.
+-- Darum: Resultat nur verwenden, wenn es KEIN secret ist (isssecretvalue),
+-- sonst Fallback ueber Unit-Namen (offene Strings). Schlagen alle Pruefungen
+-- fehl, gilt unit nicht als bekannter Doppel-Fram (Mini-Arcs showen dann auch
+-- im Sonderfall "Ziel greift dich an").
+local function IsSameAsKnown(unit)
+  for _, other in ipairs({ "player", "target", "pet" }) do
+    local ok, same = pcall(UnitIsUnit, unit, other)
+    if ok and not issecretvalue(same) and type(same) == "boolean" and same then
+      return true
+    end
+  end
+  -- Fallback: Unit-Namen vergleichen, falls UnitIsUnit secret boolean liefert.
+  local ok, name = pcall(GetUnitName, unit)
+  if ok and not issecretvalue(name) and type(name) == "string" then
+    for _, other in ipairs({ "player", "pet" }) do
+      local okOther, otherName = pcall(GetUnitName, other)
+      if okOther and not issecretvalue(otherName) and type(otherName) == "string" and otherName == name then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+function module:UpdatePlayer()
+  if not frame or not frame:IsShown() then
+    return
+  end
+  local group = groups.player
+  if UnitIsDeadOrGhost("player") then
+    if not editMode then
+      group:SetAlpha(0)
+      return
+    end
+    group:SetAlpha(0.55)
+  else
+    group:SetAlpha(1)
+  end
+  local powerType, token = Fill(group, "player")
+  local holder = portraits.player
+  local show = GetDB().showPlayerPortrait
+  holder:SetShown(show)
+  if show then
+    SetPortraitTexture(holder.portrait, "player")
+    ApplyPortraitClassification(holder, "player")
+    holder.level:SetText(tostring(UnitLevel("player")))
+    holder.level:SetTextColor(1, 0.82, 0)
+  end
+  ApplyFade(group, "player", powerType, token)
+end
+
+function module:UpdateTarget()
+  if not frame or not frame:IsShown() then
+    return
+  end
+  local group = groups.target
+  local db = GetDB()
+  if not db.showTarget then
+    group:Hide()
+    portraits.target:Hide()
+    return
+  end
+  if not UnitExists("target") then
+    group:SetShown(editMode)
+    group:SetAlpha(0.55)
+    portraits.target:Hide()
+    return
+  end
+  group:Show()
+  group:SetAlpha(UnitIsDeadOrGhost("target") and 0.45 or 1)
+  Fill(group, "target")
+  local holder = portraits.target
+  local show = db.showTargetPortrait
+  holder:SetShown(show)
+  if not show then
+    return
+  end
+  SetPortraitTexture(holder.portrait, "target")
+  ApplyPortraitClassification(holder, "target")
+  local level = UnitLevel("target")
+  if level and level > 0 then
+    local difficulty = GetCreatureDifficultyColor(level)
+    holder.level:SetText(tostring(level))
+    holder.level:SetTextColor(difficulty.r, difficulty.g, difficulty.b)
+  else
+    holder.level:SetText("??")
+    holder.level:SetTextColor(1, 0.2, 0.2)
+  end
+end
+
+-- Ziel des Ziels: Mini-Arcs + Mini-Portrait; verborgen bei Selbe-Identitaet.
+function module:UpdateTargetTarget()
+  if not frame or not frame:IsShown() then
+    return
+  end
+  local group = groups.tot
+  local db = GetDB()
+  local show = db.showTargetTarget and UnitExists("targettarget") and not IsSameAsKnown("targettarget")
+  group:SetShown(show or (editMode and db.showTargetTarget))
+  if not show then
+    group:SetAlpha(0.55)
+    portraits.tot:Hide()
+    return
+  end
+  group:SetAlpha(UnitIsDeadOrGhost("targettarget") and 0.45 or 1)
+  Fill(group, "targettarget")
+  local holder = portraits.tot
+  local holderShow = db.showTargetTargetPortrait
+  holder:SetShown(holderShow)
+  if not holderShow then
+    return
+  end
+  SetPortraitTexture(holder.portrait, "targettarget")
+  ApplyPortraitClassification(holder, "targettarget")
+  local level = UnitLevel("targettarget")
+  if level and level > 0 then
+    local difficulty = GetCreatureDifficultyColor(level)
+    holder.level:SetText(tostring(level))
+    holder.level:SetTextColor(difficulty.r, difficulty.g, difficulty.b)
+  else
+    holder.level:SetText("??")
+    holder.level:SetTextColor(1, 0.2, 0.2)
+  end
+end
+
+function module:UpdatePet()
+  if not frame or not frame:IsShown() then
+    return
+  end
+  local db = GetDB()
+  local hasPet = UnitExists("pet") and not UnitIsDeadOrGhost("pet") and not UnitIsDeadOrGhost("player")
+  local show = db.showPet and (hasPet or editMode)
+  if petShown ~= show then
+    petShown = show
+    groups.pet:SetShown(show)
+    module:PlaceTexts()
+  end
+  if show then
+    if hasPet then
+      local powerType, token = Fill(groups.pet, "pet")
+      ApplyFade(groups.pet, "pet", powerType, token)
+    else
+      groups.pet:SetAlpha(0.55)
+    end
+  end
+end
+
+local function UpdateDragPosition(entry, cursorX, cursorY)
+  local drag = entry.drag
+  if not drag then
+    return
+  end
+  local scale = frame:GetEffectiveScale()
+  drag.currentX = drag.offsetX + (cursorX - drag.cursorX) / scale
+  drag.currentY = drag.offsetY + (cursorY - drag.cursorY) / scale
+  local db = GetDB()
+  db[entry.xKey] = drag.currentX
+  db[entry.yKey] = drag.currentY
+  entry.group:ClearAllPoints()
+  entry.group:SetPoint("CENTER", frame, "CENTER", drag.currentX, drag.currentY)
+  if CleanHud.Options and CleanHud.Options.RefreshPositionInputs then
+    CleanHud.Options:RefreshPositionInputs()
+  end
+end
+
+local function FinishDrag(entry, applySettings)
+  if not entry.drag then
+    return false
+  end
+  local cursorX, cursorY = GetCursorPosition()
+  UpdateDragPosition(entry, cursorX, cursorY)
+  local db = GetDB()
+  db[entry.xKey] = entry.drag.currentX
+  db[entry.yKey] = entry.drag.currentY
+  entry.drag = nil
+  entry.handle:SetScript("OnUpdate", nil)
+  if applySettings then
+    module:ApplySettings()
+  end
+  return true
+end
+
+local function CreateDragHandle(label, group, xKey, yKey, visibleKey)
+  local entry = {
+    group = group,
+    xKey = xKey,
+    yKey = yKey,
+    visibleKey = visibleKey,
+  }
+  local handle = CreateFrame("Button", nil, UIParent, "BackdropTemplate")
+  handle:SetSize(76, 22)
+  handle:SetPoint("CENTER", group, "CENTER", 0, 0)
+  handle:SetFrameStrata("TOOLTIP")
+  handle:SetClampedToScreen(true)
+  handle:SetBackdrop({
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    edgeSize = 1,
+    insets = { left = 1, right = 1, top = 1, bottom = 1 },
+  })
+  handle:SetBackdropColor(0.05, 0.05, 0.05, 0.88)
+  handle:SetBackdropBorderColor(0.95, 0.75, 0.15, 0.95)
+  local text = handle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  text:SetPoint("CENTER")
+  text:SetText(label)
+  entry.handle = handle
+  handle:SetScript("OnMouseDown", function(_, mouseButton)
+    if not editMode or mouseButton ~= "LeftButton" then
+      return
+    end
+    local cursorX, cursorY = GetCursorPosition()
+    local db = GetDB()
+    entry.drag = {
+      cursorX = cursorX,
+      cursorY = cursorY,
+      offsetX = db[xKey],
+      offsetY = db[yKey],
+    }
+    handle:SetScript("OnUpdate", function()
+      local x, y = GetCursorPosition()
+      UpdateDragPosition(entry, x, y)
+    end)
+  end)
+  handle:SetScript("OnMouseUp", function(_, mouseButton)
+    if mouseButton == "LeftButton" then
+      FinishDrag(entry, true)
+    end
+  end)
+  handle:Hide()
+  dragEntries[#dragEntries + 1] = entry
+end
+
+local function PlaceDragHandles()
+  local mode = GetDB().fillMode
+  if mode == "linear" then mode = "vertical" end
+  for _, entry in ipairs(dragEntries) do
+    local group = entry.group
+    local leftEdge, rightEdge
+    for _, arc in ipairs({ group.health, group.power }) do
+      if arc.ring and arc.side and arc:IsShown() then
+        local radius
+        local arcLeft, arcRight
+        if mode == "vertical" or mode == "sphere" then
+          radius = arc:GetWidth() / 2
+          arcLeft, arcRight = (arc.x or 0) - radius, (arc.x or 0) + radius
+        else
+          radius = RING_RADIUS[arc.ring] * arc:GetWidth()
+          if arc.side == "left" then
+            arcLeft, arcRight = (arc.x or 0) - radius, (arc.x or 0)
+          else
+            arcLeft, arcRight = (arc.x or 0), (arc.x or 0) + radius
+          end
+        end
+        leftEdge = leftEdge and math.min(leftEdge, arcLeft) or arcLeft
+        rightEdge = rightEdge and math.max(rightEdge, arcRight) or arcRight
+      end
+    end
+    if leftEdge and rightEdge then
+      local scale = group:GetEffectiveScale() / UIParent:GetEffectiveScale()
+      entry.handle:ClearAllPoints()
+      entry.handle:SetPoint("CENTER", group, "CENTER", (leftEdge + rightEdge) * 0.5 * scale, 0)
+    end
+  end
+end
+
+function module:SetEditMode(enabled)
+  editMode = enabled == true
+  for _, entry in ipairs(dragEntries) do
+    if not editMode then
+      FinishDrag(entry, false)
+    end
+    entry.handle:SetShown(editMode and (not entry.visibleKey or GetDB()[entry.visibleKey] == true))
+  end
+  if frame then
+    self:ApplySettings()
+  end
+end
+
+---Situationsalpha des ganzen HUD (Kampf/Ziel/Repos).
+function module:ApplySituationAlpha()
+  if not frame then
+    return
+  end
+  local db = GetDB()
+  local alpha = db.alphaRest
+  if InCombatLockdown() or UnitAffectingCombat("player") then
+    alpha = db.alphaCombat
+  elseif UnitExists("target") then
+    alpha = db.alphaTarget
+  end
+  frame:SetAlpha(alpha)
+end
+
+function module:Update()
+  self:ApplySituationAlpha()
+  self:UpdatePlayer()
+  self:UpdateTarget()
+  self:UpdateTargetTarget()
+  self:UpdatePet()
+  UpdateAuras()
+end
+
+-- Alle Zahlen neu positionieren (Pet-Scale verschiebt die innen-Texte).
+function module:PlaceTexts()
+  for _, name in ipairs({ "player", "target", "tot" }) do
+    local group = groups[name]
+    local preferLeft = name == "target" or name == "tot"
+    PlaceTextPair(group.healthText, group.health, group.powerText, group.power, preferLeft)
+  end
+  PlaceTextPair(groups.pet.healthText, groups.pet.health, groups.pet.powerText, groups.pet.power, false)
+end
+
+-- Klick-Button positionieren; ox/oy tragen die Gruppen-Verschiebung vor.
+-- In Combat wird der Platz erst nach Combat-Ende nachgetragen.
+local function PlaceClick(unit, side, size, ring, ox, oy)
+  local button = clicks[unit]
+  if not button then
+    return
+  end
+  if InCombatLockdown() then
+    clickPending = true
+    return
+  end
+  local db = GetDB()
+  local portrait = unit == "player" and portraits.player
+    or unit == "target" and portraits.target
+    or portraits.tot
+  local x, y = PortraitOffset(portrait, side, size, 0, ring)
+  button:SetScale(db.scale)
+  button:ClearAllPoints()
+  button:SetPoint("CENTER", UIParent, "CENTER",
+    ((ox or 0) + x) * db.scale,
+    ((oy or 0) + y) * db.scale)
+end
+
+-- Komplettes Layout aus der DB: Plaetze, Skalen, Fuell-Modi, Portraits, Klicks.
+function module:ApplySettings()
+  if not frame then
+    return
+  end
+  local db = GetDB()
+  local size = db.size
+  for _, entry in ipairs(dragEntries) do
+    entry.handle:SetShown(editMode and (not entry.visibleKey or db[entry.visibleKey] == true))
+  end
+  frame:SetShown(db.enabled or editMode)
+  frame:SetSize(size, size)
+  frame:SetScale(db.scale)
+  frame:ClearAllPoints()
+  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+  -- Die vier Arc-Gruppen bekommen ihre individuelle Verschiebung; alle inneren
+  -- Elemente (Arcs, Zahlen, Portraits) haengen an den Gruppen und folgen automatisch.
+  local groupOffsets = {
+    { group = groups.player, x = db.playerOffsetX, y = db.playerOffsetY },
+    { group = groups.pet, x = db.petOffsetX, y = db.petOffsetY },
+    { group = groups.target, x = db.targetOffsetX, y = db.targetOffsetY },
+    { group = groups.tot, x = db.totOffsetX, y = db.totOffsetY },
+  }
+  for _, entry in ipairs(groupOffsets) do
+    entry.group:ClearAllPoints()
+    entry.group:SetSize(size, size)
+    entry.group:SetPoint("CENTER", frame, "CENTER", entry.x, entry.y)
+  end
+  local arcs = {
+    myPower = groups.player.power,
+    myHealth = groups.player.health,
+    targetHealth = groups.target.health,
+    targetPower = groups.target.power,
+  }
+  -- Gespeicherte Reihenfolge pruefen; bei Muell auf die Default-Reihenfolge zurueckfallen.
+  local function ParseOrder(order)
+    local keys, seen = {}, {}
+    for key in tostring(order):gmatch("[^,]+") do
+      if not arcs[key] or seen[key] then
+        return ARC_KEYS
+      end
+      seen[key] = true
+      keys[#keys + 1] = key
+    end
+    if #keys ~= #ARC_KEYS then
+      return ARC_KEYS
+    end
+    for _, key in ipairs(ARC_KEYS) do
+      if not seen[key] then return ARC_KEYS end
+    end
+    return keys
+  end
+  for index, key in ipairs(ParseOrder(db.arcOrder)) do
+    local slot = ARC_SLOTS[index]
+    PlaceArc(arcs[key], slot[1], slot[2], 0, size)
+    module.ApplyBarFill(arcs[key].bar, slot[1])
+  end
+  -- Pet innen an der eigenen Seite.
+  local petSide = groups.player.health.side
+  local petX = 0
+  local petSize = size * PET_SCALE
+  PlaceArc(groups.pet.health, petSide, "inner", petX, petSize)
+  PlaceArc(groups.pet.power, petSide, "outer", petX, petSize)
+  module.ApplyBarFill(groups.pet.health.bar, petSide)
+  module.ApplyBarFill(groups.pet.power.bar, petSide)
+  -- Ziel des Ziels: Mini-Seite aussen neben den Ziel-Arcs.
+  local totSide = groups.target.health.side
+  local sign = totSide == "left" and -1 or 1
+  local totSize = size * TOT_SCALE
+  local totX = sign * (RING_RADIUS.outer * size + RING_RADIUS.outer * totSize + TOT_MARGIN)
+  PlaceArc(groups.tot.health, totSide, "inner", totX, totSize)
+  PlaceArc(groups.tot.power, totSide, "outer", totX, totSize)
+  module.ApplyBarFill(groups.tot.health.bar, totSide)
+  module.ApplyBarFill(groups.tot.power.bar, totSide)
+  -- Portraits.
+  PlacePortrait(portraits.player, groups.player.health.side, size, 0, groups.player.health.ring)
+  PlacePortrait(portraits.target, groups.target.health.side, size, 0, groups.target.health.ring)
+  PlacePortrait(portraits.tot, totSide, totSize, totX, groups.tot.health.ring)
+  -- Secure-Klick-Buttons duerfen im Combat-Lockdown weder erzeugt noch
+  -- umregistriert/verschoben werden. Die komplette Secure-Aktualisierung wird
+  -- nach PLAYER_REGEN_ENABLED nachgeholt.
+  if InCombatLockdown() then
+    clickPending = true
+  else
+    CreateUnitClick("player")
+    CreateUnitClick("target")
+    CreateUnitClick("targettarget")
+    local playerButton = clicks.player
+    if playerButton then
+      if db.enabled and db.showPlayerPortrait then
+        RegisterUnitWatch(playerButton)
+      else
+        UnregisterUnitWatch(playerButton)
+        playerButton:Hide()
+      end
+      PlaceClick("player", groups.player.health.side, size, groups.player.health.ring, db.playerOffsetX, db.playerOffsetY)
+    end
+    local targetButton = clicks.target
+    if targetButton then
+      if db.enabled and db.showTarget and db.showTargetPortrait then
+        RegisterUnitWatch(targetButton)
+      else
+        UnregisterUnitWatch(targetButton)
+        targetButton:Hide()
+      end
+      PlaceClick("target", groups.target.health.side, size, groups.target.health.ring, db.targetOffsetX, db.targetOffsetY)
+    end
+    local totButton = clicks.targettarget
+    if totButton then
+      if db.enabled and db.showTargetTarget and db.showTargetTargetPortrait then
+        RegisterUnitWatch(totButton)
+      else
+        UnregisterUnitWatch(totButton)
+        totButton:Hide()
+      end
+      PlaceClick("targettarget", totSide, totSize, groups.tot.health.ring, db.totOffsetX, db.totOffsetY)
+    end
+  end
+  self:BuildCurves()
+  self:PlaceTexts()
+  self:Update()
+  PlaceDragHandles()
+end
+
+-- Vorschau mit Fake-Werten (zum Kalibrieren ohne Ziel/Pet/Kampf).
+function module:Preview()
+  if not frame then
+    return
+  end
+  frame:SetAlpha(1)
+  local function Set(group, health, power)
+    group:Show()
+    group:SetAlpha(1)
+    group.power:Show()
+    for _, arc in ipairs({ group.health, group.power }) do
+      arc:SetAlpha(1)
+      arc.bar:SetMinMaxValues(0, 100)
+      arc.bar:SetValue(health)
+      group.power.bar:SetValue(power)
+    end
+    group.healthText:SetText(health .. "%")
+    group.powerText:SetText(power)
+  end
+  Set(groups.player, 70, 40)
+  Set(groups.target, 55, 30)
+  Set(groups.tot, 55, 30)
+  if GetDB().showPet then
+    groups.pet:SetShown(true)
+    petShown = true
+    Set(groups.pet, 80, 60)
+    groups.pet.powerText:SetText("")
+  end
+  portraits.player.level:SetText("60")
+  portraits.target.level:SetText("60")
+  portraits.tot.level:SetText("60")
+end
+
+module.OnInitialize = function()
+  EnsureDefaults()
+end
+
+module.OnLogin = function()
+  frame = CreateFrame("Frame", "CleanHudArcsFrame", UIParent)
+  frame:SetFrameStrata("BACKGROUND")
+  frame:EnableMouse(false)
+  groups.player = CreateSide(frame, "Player")
+  groups.target = CreateSide(frame, "Target")
+  groups.pet = CreateSide(frame, "Pet")
+  groups.pet:Hide()
+  groups.tot = CreateSide(frame, "Tot")
+  groups.tot:Hide()
+  portraits.player = CreatePortrait(groups.player, "Player", 40)
+  portraits.target = CreatePortrait(groups.target, "Target", 40)
+  portraits.tot = CreatePortrait(groups.tot, "Tot", 30)
+  CreateAuraContainer(portraits.player, "player", "HARMFUL", "debuffs", 0)
+  CreateAuraContainer(portraits.target, "target", "HELPFUL", "buffs", AURA_ICON_SIZE + AURA_ICON_GAP)
+  CreateAuraContainer(portraits.target, "target", "HARMFUL", "debuffs", 0)
+  CreateDragHandle(L("drag_player"), groups.player, "playerOffsetX", "playerOffsetY")
+  CreateDragHandle(L("drag_pet"), groups.pet, "petOffsetX", "petOffsetY", "showPet")
+  CreateDragHandle(L("drag_target"), groups.target, "targetOffsetX", "targetOffsetY", "showTarget")
+  CreateDragHandle(L("drag_target_of_target"), groups.tot, "totOffsetX", "totOffsetY", "showTargetTarget")
+  module:BuildCurves()
+
+  local unitEvents = {
+    "UNIT_HEALTH",
+    "UNIT_MAXHEALTH",
+    "UNIT_POWER_UPDATE",
+    "UNIT_MAXPOWER",
+    "UNIT_DISPLAYPOWER",
+    "UNIT_HEAL_PREDICTION",
+    "UNIT_HEAL_ABSORB_AMOUNT_CHANGED",
+  }
+  for _, event in ipairs(unitEvents) do
+    frame:RegisterUnitEvent(event, "player", "target", "targettarget")
+  end
+  frame:RegisterUnitEvent("UNIT_LEVEL", "player", "target", "targettarget")
+  frame:RegisterUnitEvent("UNIT_AURA", "player", "target")
+  frame:RegisterUnitEvent("UNIT_PORTRAIT_UPDATE", "player", "target", "targettarget")
+  frame:RegisterUnitEvent("UNIT_FACTION", "player", "target", "targettarget")
+  frame:RegisterUnitEvent("UNIT_CLASSIFICATION_CHANGED", "target", "targettarget")
+  local petEvents = CreateFrame("Frame", nil, frame)
+  petEvents:RegisterUnitEvent("UNIT_PET", "player")
+  for _, event in ipairs(unitEvents) do
+    petEvents:RegisterUnitEvent(event, "pet")
+  end
+  petEvents:SetScript("OnEvent", function()
+    module:UpdatePet()
+  end)
+  for _, event in ipairs({
+    "PLAYER_ENTERING_WORLD",
+    "PLAYER_REGEN_DISABLED",
+    "PLAYER_REGEN_ENABLED",
+    "PLAYER_TARGET_CHANGED",
+    "PLAYER_DEAD",
+    "PLAYER_ALIVE",
+    "PLAYER_UNGHOST",
+    "PLAYER_LEVEL_UP",
+    "DISPLAY_SIZE_CHANGED",
+    "UI_SCALE_CHANGED",
+  }) do
+    frame:RegisterEvent(event)
+  end
+  frame:SetScript("OnEvent", function(_, event, unit)
+    if event == "UNIT_AURA" then
+      UpdateAuras()
+    elseif event == "PLAYER_TARGET_CHANGED" then
+      module:Update()
+      RefreshTargetAuras()
+    elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
+      module:PlaceTexts()
+      module:Update()
+    elseif unit == "target" then
+      module:UpdateTarget()
+      UpdateAuras()
+    elseif unit == "targettarget" then
+      module:UpdateTargetTarget()
+    elseif unit == "player" then
+      module:UpdatePlayer()
+      UpdateAuras()
+    else
+      if clickPending and not InCombatLockdown() then
+        clickPending = false
+        module:ApplySettings()
+      end
+      module:Update()
+    end
+  end)
+  module:ApplySettings()
+  UpdateAuras()
+end
+
+-- Zentrale Befehlsverarbeitung; wird von /chudarc und /cleanhud geteilt.
+-- Befehle: toggle|preview|size <n>|calib ...|calib reset|reset|options
+function module.HandleCommand(msg)
+  local db = GetDB()
+  local cmd, a1, a2, a3 = strsplit(" ", msg)
+  if cmd == "toggle" then
+    db.enabled = not db.enabled
+    module:ApplySettings()
+  elseif cmd == "preview" then
+    module:Preview()
+  elseif cmd == "size" then
+    db.size = tonumber(a1) or db.size
+    module:ApplySettings()
+  elseif cmd == "calib" then
+    if a1 == "reset" then
+      db.calibration.left = { start = 0.0783, finish = 0.6565, reverse = false }
+      db.calibration.right = { start = 0.9217, finish = 0.6565, reverse = true }
+      db.fillFeather = 0
+      module:ApplySettings()
+    else
+      -- Zwei Formen: "calib left start 0.1" und Kurzform "calib start 0.1" (links).
+      local keys = { start = true, finish = true, reverse = true }
+      local side, key, value
+      if a2 and keys[a2] then
+        side, key = a1, a2
+        value = tonumber(a3)
+        if value == nil then
+          value = (a3 == "true" and true) or (a3 == "false" and false) or nil
+        end
+      elseif keys[a1] then
+        side, key = "left", a1
+        value = tonumber(a2)
+        if value == nil then
+          value = (a2 == "true" and true) or (a2 == "false" and false) or nil
+        end
+      end
+      if side and value ~= nil and db.calibration[side] then
+        db.calibration[side][key] = value
+        module:ApplySettings()
+      else
+        print(L("command_calibration_help"))
+      end
+    end
+  elseif cmd == "reset" then
+    CleanHudDB.arcs = nil
+    EnsureDefaults()
+    module:ApplySettings()
+  elseif cmd == "options" then
+    if CleanHud.Options and CleanHud.Options.Toggle then
+      CleanHud.Options:Toggle()
+    end
+  else
+    print(L("command_help"))
+  end
+end
+
+-- Slash-Kommando /chudarc (kurz) leitet an die gemeinsame Logik weiter.
+SLASH_CLEANHUDARC1 = "/chudarc"
+SlashCmdList["CLEANHUDARC"] = function(msg)
+  module.HandleCommand(msg)
+end
+
+CleanHud.ArcHud = module
+CleanHud.RegisterModule(module)

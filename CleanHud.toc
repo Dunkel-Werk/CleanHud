@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: CleanHud
+## Notes: Replaces parts of the default HUD with configurable arc elements.
+## Notes-deDE: Ersetzt Teile des Standard-HUDs durch konfigurierbare Arc-Elemente.
+## Version: 0.9.0
+## SavedVariables: CleanHudDB
+
+Core.lua
+Modules\Localization.lua
+Modules\Visibility.lua
+Modules\ArcHud.lua
+Modules\Options.lua
+Modules\MinimapButton.lua
