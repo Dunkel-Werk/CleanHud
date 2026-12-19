@@ -21,6 +21,9 @@ local fadeControllerByKey = {}
 local fadeScanElapsed = 0
 local fadeUpdateElapsed = 0
 local fadeWasEnabled = {}
+local chatActivityFrame
+local chatControllerByEditBox = {}
+local chatActivationHooksInstalled = false
 
 local FADE_DELAY = 5
 local FADE_DURATION = 1.5
@@ -54,6 +57,42 @@ local function AddFadeElement(controller, frame)
   end
 end
 
+local function WakeChat(controller)
+  if not controller or not CleanHudDB or CleanHudDB.fadeChat ~= true then
+    return
+  end
+  controller.lastActivity = GetTime()
+  controller.factor = 1
+  for _, element in ipairs(controller.elements) do
+    SetFrameAlpha(element.frame, element.alpha)
+  end
+end
+
+local function HookChatEditBox(controller, editBox)
+  if not editBox or controller.editBoxHooked == editBox or not editBox.HookScript then
+    return
+  end
+  controller.editBoxHooked = editBox
+  chatControllerByEditBox[editBox] = controller
+  pcall(editBox.HookScript, editBox, "OnEditFocusGained", function()
+    controller.editing = true
+    WakeChat(controller)
+  end)
+  pcall(editBox.HookScript, editBox, "OnEditFocusLost", function()
+    controller.editing = false
+    controller.lastActivity = GetTime()
+  end)
+  pcall(editBox.HookScript, editBox, "OnShow", function()
+    WakeChat(controller)
+  end)
+  pcall(editBox.HookScript, editBox, "OnTextChanged", function(_, userInput)
+    if userInput then
+      controller.editing = true
+      WakeChat(controller)
+    end
+  end)
+end
+
 local function EnsureFadeController(key, frame, extraFrames)
   if not frame then return end
   local controller = fadeControllerByKey[key]
@@ -74,6 +113,7 @@ local function EnsureFadeController(key, frame, extraFrames)
       wasVisible = shown,
       hoverCount = 0,
       hoverHooked = {},
+      editing = false,
     }
     fadeControllerByKey[key] = controller
     fadeControllers[#fadeControllers + 1] = controller
@@ -90,6 +130,10 @@ local function EnsureFadeController(key, frame, extraFrames)
   AddFadeElement(controller, frame)
   for _, extra in pairs(extraFrames or {}) do
     AddFadeElement(controller, extra)
+    if extra and extra.IsObjectType then
+      local ok, isEditBox = pcall(extra.IsObjectType, extra, "EditBox")
+      if ok and isEditBox then HookChatEditBox(controller, extra) end
+    end
   end
   return controller
 end
@@ -187,6 +231,11 @@ local function UpdateFadeWindows(elapsed)
   fadeUpdateElapsed = 0
 
   local now = GetTime()
+  local activeEditBox
+  if ChatEdit_GetActiveWindow then
+    local activeOK, activeWindow = pcall(ChatEdit_GetActiveWindow)
+    if activeOK then activeEditBox = activeWindow end
+  end
   for _, controller in ipairs(fadeControllers) do
     local controllerEnabled = questEnabled
     if controller.kind == "chat" then controllerEnabled = chatEnabled end
@@ -202,8 +251,21 @@ local function UpdateFadeWindows(elapsed)
       controller.wasVisible = visible
       local hovered = controller.kind == "quest" and controller.hoverCount > 0
       if controller.kind == "chat" and visible then
+        local editing = chatControllerByEditBox[activeEditBox] == controller
+        if editing then
+          controller.editing = true
+          controller.lastActivity = now
+        elseif controller.editing then
+          controller.editing = false
+          controller.lastActivity = now
+        end
+        if controller.editing then hovered = true end
         for _, element in ipairs(controller.elements) do
           if element.frame.IsMouseOver and element.frame:IsMouseOver() then
+            hovered = true
+            break
+          end
+          if element.frame.HasFocus and element.frame:HasFocus() then
             hovered = true
             break
           end
@@ -218,7 +280,12 @@ local function UpdateFadeWindows(elapsed)
         controller.factor = math.max(target, controller.factor - step)
       end
       for _, element in ipairs(controller.elements) do
-        SetFrameAlpha(element.frame, element.alpha * controller.factor)
+        local alpha = element.alpha * controller.factor
+        if controller.kind == "chat" and controller.editing
+          and (element.frame == controller.root or element.frame == controller.editBoxHooked) then
+          alpha = 1
+        end
+        SetFrameAlpha(element.frame, alpha)
       end
     end
   end
@@ -301,6 +368,40 @@ function module.OnLogin()
     idleFadeFrame = CreateFrame("Frame")
     idleFadeFrame:SetScript("OnUpdate", function(_, elapsed)
       UpdateFadeWindows(elapsed)
+    end)
+  end
+  if not chatActivityFrame then
+    chatActivityFrame = CreateFrame("Frame")
+    for _, event in ipairs({
+      "CHAT_MSG_WHISPER", "CHAT_MSG_BN_WHISPER",
+      "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
+      "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER",
+      "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER",
+    }) do
+      pcall(chatActivityFrame.RegisterEvent, chatActivityFrame, event)
+    end
+    chatActivityFrame:SetScript("OnEvent", function()
+      for _, controller in ipairs(fadeControllers) do
+        if controller.kind == "chat" then WakeChat(controller) end
+      end
+    end)
+  end
+  if not chatActivationHooksInstalled and hooksecurefunc then
+    chatActivationHooksInstalled = true
+    pcall(hooksecurefunc, "ChatEdit_ActivateChat", function(editBox)
+      local controller = chatControllerByEditBox[editBox]
+      if controller then
+        controller.editing = true
+        WakeChat(controller)
+      end
+    end)
+    pcall(hooksecurefunc, "ChatFrame_OpenChat", function(_, chatFrame)
+      local editBox = chatFrame and chatFrame.editBox
+      local controller = chatControllerByEditBox[editBox]
+      if controller then
+        controller.editing = true
+        WakeChat(controller)
+      end
     end)
   end
   if not applyFrame then

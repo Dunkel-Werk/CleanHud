@@ -30,6 +30,7 @@
         "UIDropDownMenu_AddButton",
         "UIDropDownMenu_CreateInfo",
         "ToggleDropDownMenu",
-        "SecureUnitButton_OnLoad"
+        "SecureUnitButton_OnLoad",
+        "ChatEdit_GetActiveWindow"
     ]
 }
