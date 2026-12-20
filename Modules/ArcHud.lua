@@ -33,6 +33,7 @@ local BAR_TEXT_GAP = 3
 local TEXT_STACK_LINE_HEIGHT, TEXT_STACK_GAP = 14, 4
 local AURA_ICON_SIZE, AURA_ICON_GAP, AURA_ICON_LIMIT = 18, 1, 6
 local MENU_BUTTON_SIZE = 14
+local MENU_BUTTON_SCALE = 1.5
 
 local POWER_COLORS = {
   MANA = { 0.24, 0.52, 1.00 },
@@ -226,6 +227,11 @@ function module:BuildCurves()
     { 0.00, 1.00, 0.00, 0.00 },
     { 0.25, healthColor.r, healthColor.g, healthColor.b },
     { 1.00, healthColor.r, healthColor.g, healthColor.b },
+  }, Enum.LuaCurveType.Step)
+  curves.threatColor = ColorCurve({
+    { 0, 0.20, 0.90, 0.25 },
+    { 51, 1.00, 0.82, 0.12 },
+    { 91, 1.00, 0.18, 0.16 },
   }, Enum.LuaCurveType.Step)
   curves.fadeFull = ColorCurve({ { 0, 1, 1, 1, 1 }, { 0.995, 1, 1, 1, idle } }, Enum.LuaCurveType.Step)
   curves.fadeEmpty = ColorCurve({ { 0, 1, 1, 1, idle }, { 0.005, 1, 1, 1, 1 } }, Enum.LuaCurveType.Step)
@@ -529,6 +535,28 @@ local function CreatePortrait(parent, prefix, holderSize)
   holder.ring = ring
   holder.laurel = laurel
   holder.level = level
+  if prefix == "Target" then
+    local threatText = holder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    threatText:SetSize(48, 14)
+    threatText:SetPoint("LEFT", holder, "RIGHT", 5, 0)
+    threatText:SetJustifyH("LEFT")
+    threatText:SetShadowOffset(1, -1)
+    threatText:SetShadowColor(0, 0, 0, 1)
+    threatText:SetText("")
+    threatText:SetTextColor(0.7, 0.7, 0.7, 1)
+    holder.threatText = threatText
+    local threatTooltip = CreateFrame("Frame", nil, holder)
+    threatTooltip:SetAllPoints(threatText)
+    threatTooltip:EnableMouse(true)
+    threatTooltip:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(L("threat_tooltip"))
+      GameTooltip:Show()
+    end)
+    threatTooltip:SetScript("OnLeave", function()
+      GameTooltip:Hide()
+    end)
+  end
   holder.auras = {}
   return holder
 end
@@ -932,6 +960,30 @@ local function UnitExistsForDisplay(unit, assumeExistsWhenProtected)
   return assumeExistsWhenProtected == true
 end
 
+local function UpdateTargetThreat()
+  local text = portraits.target and portraits.target.threatText
+  if not text then
+    return
+  end
+  if not UnitDetailedThreatSituation then
+    text:SetText("")
+    return
+  end
+
+  -- The third return value is the player's scaled threat percentage for the
+  -- current target. The client caps this value at 100; pass it directly to the
+  -- FontString so secret combat values are never read or clamped in Lua.
+  local ok, _, _, threatPercent = pcall(UnitDetailedThreatSituation, "player", "target")
+  if not ok or (not issecretvalue(threatPercent) and threatPercent == nil) then
+    text:SetText("")
+    text:SetTextColor(0.7, 0.7, 0.7, 1)
+  else
+    local color = curves.threatColor:Evaluate(threatPercent)
+    text:SetTextColor(color:GetRGBA())
+    text:SetFormattedText("%.0f%%", threatPercent)
+  end
+end
+
 function module:UpdatePlayer()
   if not frame or not frame:IsShown() then
     return
@@ -970,11 +1022,13 @@ function module:UpdateTarget()
   if not db.showTarget then
     group:SetAlpha(0)
     portraits.target:SetAlpha(0)
+    UpdateTargetThreat()
     return
   end
   if not UnitExistsForDisplay("target", InCombatLockdown()) then
     group:SetAlpha(editMode and 0.55 or 0)
     portraits.target:SetAlpha(0)
+    UpdateTargetThreat()
     return
   end
   group:SetAlpha(UnitDisplayAlpha("target"))
@@ -997,6 +1051,7 @@ function module:UpdateTarget()
     holder.level:SetText("??")
     holder.level:SetTextColor(1, 0.2, 0.2)
   end
+  UpdateTargetThreat()
 end
 
 -- Ziel des Ziels: Mini-Arcs + Mini-Portrait. Auch anzeigen, wenn es Spieler,
@@ -1320,7 +1375,7 @@ local function PlaceMenuButton(unit, portraitVisible)
     or portraits.tot
   button:ClearAllPoints()
   -- Unter dem Portrait zentrieren; die Stufe wird darunter angeordnet.
-  button:SetScale(GetDB().scale)
+  button:SetScale(MENU_BUTTON_SCALE)
   if portraitVisible then
     button:SetPoint("CENTER", portrait, "BOTTOM", 0, -7)
   else
@@ -1593,6 +1648,8 @@ module.OnLogin = function()
     "PLAYER_REGEN_DISABLED",
     "PLAYER_REGEN_ENABLED",
     "PLAYER_TARGET_CHANGED",
+    "UNIT_THREAT_LIST_UPDATE",
+    "UNIT_THREAT_SITUATION_UPDATE",
     "PLAYER_DEAD",
     "PLAYER_ALIVE",
     "PLAYER_UNGHOST",
@@ -1605,6 +1662,8 @@ module.OnLogin = function()
   frame:SetScript("OnEvent", function(_, event, unit)
     if event == "UNIT_AURA" then
       UpdateAuras()
+    elseif event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_THREAT_SITUATION_UPDATE" then
+      UpdateTargetThreat()
     elseif event == "PLAYER_TARGET_CHANGED" then
       module:Update()
       RefreshTargetAuras()
@@ -1653,6 +1712,18 @@ module.OnLogin = function()
         module:ApplySettings()
       end
       module:Update()
+    end
+  end)
+  local threatUpdateElapsed = 0
+  frame:SetScript("OnUpdate", function(_, elapsed)
+    if not InCombatLockdown() then
+      threatUpdateElapsed = 0
+      return
+    end
+    threatUpdateElapsed = threatUpdateElapsed + elapsed
+    if threatUpdateElapsed >= 0.1 then
+      threatUpdateElapsed = 0
+      UpdateTargetThreat()
     end
   end)
   module:ApplySettings()
