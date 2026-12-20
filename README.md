@@ -1,4 +1,4 @@
-# CleanHud 1.0.0
+# CleanHud 1.1.0
 
 CleanHud ist ein konfigurierbares HUD-Addon für World of Warcraft: Forever. Es zeigt Lebens- und Ressourcenwerte für Spieler, Begleiter, Ziel und Ziel des Ziels an und kann die zugehörigen Blizzard-Unitframes ausblenden.
 
