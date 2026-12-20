@@ -6,11 +6,12 @@ CleanHud ist ein konfigurierbares HUD-Addon für World of Warcraft: Forever. Es 
 
 - Drei Darstellungsformen: **Balken**, **Kugel** und **Bogen**; Balken ist die Standardform. Bei Kugeln teilen sich Leben und Ressource eine Kugel.
 - Einstellbare Größe, Skalierung, Position, Deckkraft und Farben.
-- HUD-Gruppen, Werte und Portrait-Gruppen lassen sich im Bearbeitungsmodus getrennt verschieben; X- und Y-Positionen sind je Einheit einstellbar. Die Positionseinstellungen sind nach Spieler, Begleiter, Ziel und Ziel des Ziels gruppiert. Portrait, Stufe, der jeweilige Menüknopf und Aura-Zeilen bewegen sich gemeinsam.
+- HUD-Gruppen, Werte und Portrait-Gruppen lassen sich im Bearbeitungsmodus getrennt verschieben; X- und Y-Positionen sind je Einheit einstellbar. Die Positionseinstellungen sind nach Spieler, Begleiter, Ziel und Ziel des Ziels gruppiert. Portrait, Stufe, der jeweilige Menüknopf und Aura-Reihen bewegen sich gemeinsam.
 - Werte als Zahl, Prozentwert oder beides; Anzeigeoptionen sind je Einheit und Wert konfigurierbar.
 - Portraits und Stufen lassen sich für Spieler, Begleiter, Ziel und Ziel des Ziels einzeln steuern. Seltene und Elite-Gegner erhalten passend eingefärbte Portraitrahmen.
 - Ein **+** unter dem Spieler-, Begleiter- oder Ziel-Portrait öffnet das Einheiten-Kontextmenü. Ist eines dieser Portraits ausgeblendet, bleibt der Knopf an dessen Position verfügbar. Beim Ziel des Ziels gibt es keinen Menüknopf.
-- Buffs und Debuffs am Ziel sowie Debuffs am Spieler werden mit den nativen Aura-Containern des Clients angezeigt.
+- Buffs und Debuffs am Ziel sowie Debuffs am Spieler werden mit den nativen Aura-Containern des Clients angezeigt. Bei Debuffs über Spieler- und Zielportrait zeigt der Client die verbleibende Restzeit als zentrierte Zahl ohne Einheit an. Ganze Sekunden werden aufgerundet; ab 100 Sekunden erscheint `99+`. Diese Anzeige setzt voraus, dass die Client-Version `AuraButton:SetDurationText` unterstützt.
+- Die Blizzard-Debuffanzeige des Spielers wird standardmäßig ausgeblendet. In den Optionen lässt sie sich unabhängig von den Standard-Spieler- und Zielfenstern wieder einschalten.
 - Eine Vorschau für eingehende direkte Heilungen wird hinter dem aktuellen Lebenswert dargestellt. Je nach Client-Version können Heilung über Zeit und kanalisierte Heilung fehlen.
 - Chat und Questtracker haben getrennte Optionen zum automatischen Ausblenden nach fünf Sekunden ohne Mauszeigerkontakt. Der Chat wird beim Öffnen des Eingabefelds sowie bei eingehenden Flüster- und Gruppen-Nachrichten wieder eingeblendet. Das Ausblenden des Questtrackers ist im Forever-Client derzeit noch nicht zuverlässig und kann je nach Client-Verhalten ausbleiben.
 - Das Einstellungsfenster bietet deutsch- und englischsprachige Texte und Hilfetexte. Die Einstellungen sind in Tabs angeordnet; Positionen haben zusätzliche Tabs für die vier Einheiten.
@@ -42,4 +43,4 @@ Weitere Befehle:
 
 ## Hinweise zur Laufzeit
 
-CleanHud verwendet die Interface-Kennung `16001`. Geschützte Aktionen werden entsprechend den Einschränkungen des Clients behandelt. Aura-Anzeigen verwenden die nativen `AuraContainer`; geschützte Aura-Daten werden nicht in Lua ausgelesen. Gesundheits- und Vorhersagewerte werden an geeignete Anzeige-APIs weitergereicht. Die Darstellung und das Verhalten sollten im WoW-Forever-Client geprüft werden.
+CleanHud verwendet die Interface-Kennung `16001`. Geschützte Aktionen werden entsprechend den Einschränkungen des Clients behandelt. Das Standard-Zielfenster wird bei aktivierter Option über seine Deckkraft ausgeblendet, damit die Einstellung auch im Kampf greift. Aura-Anzeigen verwenden die nativen `AuraContainer`; geschützte Aura-Daten werden nicht in Lua ausgelesen. Gesundheits- und Vorhersagewerte werden an geeignete Anzeige-APIs weitergereicht. Die Darstellung und das Verhalten sollten im WoW-Forever-Client geprüft werden.

@@ -8,6 +8,7 @@ local defaults = {
   hiddenFrames = {}, -- Namen der Standard-Frames, die ausgeblendet werden sollen.
   hidePlayerFrame = false,
   hideTargetFrame = false,
+  hideDebuffFrame = true,
   fadeChat = true,
   fadeQuestTracker = true,
 }

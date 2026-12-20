@@ -1,4 +1,4 @@
--- Localization: deutsche und englische Texte fuer die Add-on-Oberflaeche.
+-- Deutsche und englische Texte fuer die Add-on-Oberflaeche.
 
 local german = GetLocale and GetLocale() == "deDE"
 
@@ -79,6 +79,7 @@ local deDE = {
   fade_quest_tracker = "Questtracker nach 5 Sekunden ausblenden",
   hide_player_frame = "Standard-Spielerfenster ausblenden",
   hide_target_frame = "Standard-Zielfenster ausblenden",
+  hide_debuff_frame = "Standard-Debuffanzeige ausblenden",
   section_calibration = "Kalibrierung",
   left_start = "Links: Start",
   left_end = "Links: Ende",
@@ -128,12 +129,12 @@ local deDE = {
   tooltip_targetValuesOffsetY = "Verschiebt die Ziel-Werte vertikal. Positive Werte bewegen sie nach oben.",
   tooltip_totValuesOffsetX = "Verschiebt die Werte des Ziels des Ziels horizontal. Positive Werte bewegen sie nach rechts.",
   tooltip_totValuesOffsetY = "Verschiebt die Werte des Ziels des Ziels vertikal. Positive Werte bewegen sie nach oben.",
-  tooltip_playerPortraitOffsetX = "Verschiebt Spielerportrait, Stufe, Menüknopf und Aura-Zeilen horizontal.",
-  tooltip_playerPortraitOffsetY = "Verschiebt Spielerportrait, Stufe, Menüknopf und Aura-Zeilen vertikal.",
+  tooltip_playerPortraitOffsetX = "Verschiebt Spielerportrait, Stufe, Menüknopf und Aura-Reihen horizontal.",
+  tooltip_playerPortraitOffsetY = "Verschiebt Spielerportrait, Stufe, Menüknopf und Aura-Reihen vertikal.",
   tooltip_petPortraitOffsetX = "Verschiebt Begleiterportrait, Stufe und Menüknopf horizontal.",
   tooltip_petPortraitOffsetY = "Verschiebt Begleiterportrait, Stufe und Menüknopf vertikal.",
-  tooltip_targetPortraitOffsetX = "Verschiebt Zielportrait, Stufe, Menüknopf und Aura-Zeilen horizontal.",
-  tooltip_targetPortraitOffsetY = "Verschiebt Zielportrait, Stufe, Menüknopf und Aura-Zeilen vertikal.",
+  tooltip_targetPortraitOffsetX = "Verschiebt Zielportrait, Stufe, Menüknopf und Aura-Reihen horizontal.",
+  tooltip_targetPortraitOffsetY = "Verschiebt Zielportrait, Stufe, Menüknopf und Aura-Reihen vertikal.",
   tooltip_totPortraitOffsetX = "Verschiebt Portrait, Stufe und Menüknopf des Ziels des Ziels horizontal.",
   tooltip_totPortraitOffsetY = "Verschiebt Portrait, Stufe und Menüknopf des Ziels des Ziels vertikal.",
   tooltip_alphaCombat = "Legt die Deckkraft der HUD-Anzeigen im Kampf fest.",
@@ -168,6 +169,7 @@ local deDE = {
   tooltip_showTargetTargetLevel = "Blendet die Stufe unter dem Portrait des Ziels Ihres Ziels ein oder aus.",
   tooltip_hidePlayerFrame = "Blendet das Blizzard-Spielerfenster aus, solange CleanHud aktiv ist.",
   tooltip_hideTargetFrame = "Blendet das Blizzard-Zielfenster aus, solange CleanHud aktiv ist.",
+  tooltip_hideDebuffFrame = "Blendet die Blizzard-Debuffanzeige des Spielers aus, solange CleanHud aktiv ist.",
   tooltip_left_start = "Legt den Startwinkel des linken Bogens fest.",
   tooltip_left_finish = "Legt den Endwinkel des linken Bogens fest.",
   tooltip_left_reverse = "Kehrt die Füllrichtung des linken Bogens um.",
@@ -257,6 +259,7 @@ local enUS = {
   fade_quest_tracker = "Fade quest tracker after 5 seconds",
   hide_player_frame = "Hide default player frame",
   hide_target_frame = "Hide default target frame",
+  hide_debuff_frame = "Hide default debuff display",
   section_calibration = "Calibration",
   left_start = "Left: Start",
   left_end = "Left: End",
@@ -346,6 +349,7 @@ local enUS = {
   tooltip_showTargetTargetLevel = "Show or hide the level below your target-of-target portrait.",
   tooltip_hidePlayerFrame = "Hide the Blizzard player frame while CleanHud is enabled.",
   tooltip_hideTargetFrame = "Hide the Blizzard target frame while CleanHud is enabled.",
+  tooltip_hideDebuffFrame = "Hide the Blizzard player debuff display while CleanHud is enabled.",
   tooltip_left_start = "Set the starting angle of the left arc.",
   tooltip_left_finish = "Set the ending angle of the left arc.",
   tooltip_left_reverse = "Reverse the fill direction of the left arc.",

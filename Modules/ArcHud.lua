@@ -1,19 +1,19 @@
 -- CleanHud: ArcHud-Modul.
 -- Portiert aus CrescentHUD (MIT-Lizenz, Autor Nico) und in das CleanHud-Modul-System
--- uebertragen. Zeigt Lebens-/Kraft-Arcs um den Charakter: links du, rechts das Ziel,
--- daneben das Ziel des Ziels; Pet-Arcs innen an der eigenen Seite.
+-- uebertragen. Zeigt Lebens- und Kraftboegen um die Einheiten: Spieler links,
+-- Ziel rechts, Ziel des Ziels daneben und Begleiterboegen innen.
 --
 -- Hinweise zur Laufzeit:
--- - Leben/Kraft sind in diesem Client "secret": Werte werden nie arithmetisch
---   angefasst, sondern nur an StatusBar:SetValue/SetMinMaxValues, an Curves
---   (UnitHealthPercent/UnitPowerPercent) und an FontString:SetFormattedText
+-- - Lebens- und Ressourcendaten koennen geschuetzt sein: Werte werden nie
+--   arithmetisch verarbeitet, sondern direkt an StatusBar:SetValue/SetMinMaxValues,
+--   an Kurven (Curves) und an FontString:SetFormattedText
 --   weitergegeben.
--- - Arc-Fuellung: StatusBar im Radial-Modus mit Kalibrierung pro Seite.
---   Feather bleibt 0: Feather fuellt die Fill-Enden ein und laesst buendig
---   Arc-Enden als Luecke erscheinen (gewuenschter Fix gegen Ende-Luecken).
+-- - Bogenfuellung: StatusBar im Radialmodus mit Kalibrierung pro Seite.
+--   Feather bleibt auf 0, da ein positiver Wert sichtbare Luecken an den
+--   Bogenenden erzeugt.
 -- - Kalibrierung live justierbar: /chudarc calib left|right start|finish|reverse <wert>.
 -- - Texturen liegen in CleanHud\media (aus CrescentHUD uebernommen).
--- - Ziel des Ziels: Mini-Arc-Paar (55 %) plus Mini-Portrait rechts der Ziel-Arcs.
+-- - Ziel des Ziels: kleines Bogenpaar (55 %) und Mini-Portrait rechts neben den Zielboegen.
 
 local module = {}
 local L = CleanHud.L
@@ -45,7 +45,7 @@ local DEFAULT_POWER_COLOR = { 0.75, 0.75, 0.80 }
 
 local RING_COLORS = {
   -- Dieselben Metalle faerben Ring und Lorbeerkranz um das Portrait.
-  -- Rare: Silber, Elite/Worldboss: Gold, Rare-Elite: Roségold.
+  -- Selten: Silber, Elite/Worldboss: Gold, seltene Elitegegner: Roségold.
   rare = { 0.78, 0.84, 0.92 },
   elite = { 1.00, 0.72, 0.24 },
   worldboss = { 1.00, 0.72, 0.24 },
@@ -55,7 +55,7 @@ local DEFAULT_RING_COLOR = { 0.55, 0.55, 0.60 }
 
 local EMPTY_AT_REST = { RAGE = true, RUNIC_POWER = true }
 
--- Vier Arc-Plaetze (links aussen/innen, rechts innen/aussen), Reihenfolge konfigurierbar.
+-- Vier Bogenpositionen (links aussen/innen, rechts innen/aussen), Reihenfolge konfigurierbar.
 local ARC_SLOTS = { { "left", "outer" }, { "left", "inner" }, { "right", "inner" }, { "right", "outer" } }
 local ARC_KEYS = { "myPower", "myHealth", "targetHealth", "targetPower" }
 
@@ -123,14 +123,14 @@ local defaults = {
   fillFeather = 0,
   -- Kalibrierung aus den TGA-Texturen gemessen (Union Track+Fill plus eps):
   -- so fuellt 100 % den Rillenkanal bis in beide Enden. Zu viel Fenstergroesse
-  -- ist unkritisch, Textur-Alpha masziert den Ueberschuss weg.
+  -- ist unkritisch, die Texturtransparenz maskiert den Ueberschuss.
   calibration = {
     left = { start = 0.0783, finish = 0.6565, reverse = false },
     right = { start = 0.9217, finish = 0.6565, reverse = true },
   },
 }
 
--- UI-Referenzen (lokal, damit nichts global leakt).
+-- UI-Referenzen bleiben lokal und werden nicht global sichtbar.
 local frame = nil
 local groups = {}
 local portraits = {}
@@ -150,7 +150,7 @@ local function GetDB()
   return CleanHudDB.arcs
 end
 
--- Mergt fehlende Default-Keys in CleanHudDB.arcs.
+-- Ergaenzt fehlende Standardwerte in CleanHudDB.arcs.
 local function EnsureDefaults()
   CleanHudDB.arcs = CleanHudDB.arcs or {}
   local db = CleanHudDB.arcs
@@ -501,7 +501,7 @@ local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferL
   end
 end
 
--- Rundes Portrait mit Aro und Level; Groesse frei waehlbar.
+-- Rundes Portrait mit Rahmen und Stufenanzeige; die Groesse ist frei waehlbar.
 local function CreatePortrait(parent, prefix, holderSize)
   local holder = CreateFrame("Frame", "CleanHud" .. prefix .. "Portrait", parent)
   holder:SetSize(holderSize, holderSize)
@@ -600,6 +600,33 @@ local function CreateAuraContainer(holder, unit, filter, key, y)
       count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 1, -1)
       count:SetShadowOffset(1, -1)
       button:SetApplicationCount(count)
+      if key == "debuffs" and button.SetDurationText then
+        if button.Cooldown and button.Cooldown.SetHideCountdownNumbers then
+          button.Cooldown:SetHideCountdownNumbers(true)
+        end
+        local duration = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        duration:SetPoint("CENTER", button, "CENTER", 0, 0)
+        duration:SetShadowOffset(1, -1)
+        local durationOptions
+        if C_StringUtil and C_StringUtil.CreateNumericRuleFormatter
+          and Enum and Enum.NumericRuleFormatRounding then
+          local ok, formatter = pcall(function()
+            local numericFormatter = C_StringUtil.CreateNumericRuleFormatter()
+            numericFormatter:SetBreakpoints({
+              { threshold = 0, step = 1, rounding = Enum.NumericRuleFormatRounding.Up, format = "%d" },
+              { threshold = 100, format = "99+" },
+            })
+            return numericFormatter
+          end)
+          if ok and formatter then
+            durationOptions = { textFormatter = formatter }
+          end
+        end
+        -- Manche Forever-Versionen unterstuetzen die neueren Optionen der
+        -- Dauertext-API nicht. Ein Fehler soll die Initialisierung des Aura-
+        -- Buttons und die HUD-Aktualisierung nicht unterbrechen.
+        pcall(button.SetDurationText, button, duration, durationOptions)
+      end
     end,
   })
   container:SetUnit(unit)
@@ -615,9 +642,11 @@ local function UpdateAuras()
   if playerDebuffs then
     playerDebuffs:SetShown(db.enabled and db.showPlayerPortrait and UnitExists("player"))
   end
-  local showTarget = db.enabled and db.showTarget and db.showTargetPortrait and UnitExists("target")
-  if targetBuffs then targetBuffs:SetShown(showTarget) end
-  if targetDebuffs then targetDebuffs:SetShown(showTarget) end
+  local okTarget, hasTarget = pcall(UnitExists, "target")
+  local showTarget = db.enabled and db.showTarget and db.showTargetPortrait
+    and okTarget and not issecretvalue(hasTarget) and hasTarget
+  if targetBuffs then targetBuffs:SetAlpha(showTarget and 1 or 0) end
+  if targetDebuffs then targetDebuffs:SetAlpha(showTarget and 1 or 0) end
 end
 
 module.UpdateAuras = UpdateAuras
@@ -786,7 +815,7 @@ local function CreateMenuButton(unit)
   return button
 end
 
--- Zahl neben dem Arc; Wert/Prozent koennen secret sein und werden nur durchgereicht.
+-- Zahl neben dem Bogen; Wert und Prozent koennen geschuetzt sein und werden nur weitergereicht.
 local function WriteText(fontString, mode, value, percent)
   if mode == "percent" then
     fontString:SetFormattedText("%.0f%%", percent())
@@ -799,7 +828,7 @@ local function WriteText(fontString, mode, value, percent)
   end
 end
 
--- Fuellt die beiden Arcs einer Seite mit Daten einer Unit; liefert den Kraft-Token.
+-- Fuellt die beiden Boegen einer Seite mit Einheitsdaten und liefert den Ressourcentoken.
 local function Fill(group, unit)
   local db = GetDB()
   local smooth = Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.ExponentialEaseOut or 1
@@ -818,8 +847,8 @@ local function Fill(group, unit)
   prediction:SetStatusBarColor(healthR, healthG, healthB, 0.42)
   group.healthText:SetTextColor(healthR, healthG, healthB, healthA)
   local powerType, token = UnitPowerType(unit)
-  -- Units ohne Ressource (z. B. viele NPCs) zeigen keinen Kraft-Arc.
-  group.power:SetShown(token ~= nil and token ~= "NONE" and token ~= "")
+  -- Einheiten ohne Ressource (z. B. viele NPCs) zeigen keinen Ressourcenbogen.
+  group.power:SetAlpha(token ~= nil and token ~= "NONE" and token ~= "" and 1 or 0)
   local color = POWER_COLORS[token] or DEFAULT_POWER_COLOR
   if db.usePowerColor then
     local custom = db.powerColor
@@ -843,6 +872,27 @@ local function Fill(group, unit)
   return powerType, token
 end
 
+-- Im Kampf koennen Teile der Anzeigedaten feindlicher Einheiten geschuetzt sein.
+-- Falls die Farb- oder Textaufbereitung fehlschlaegt, werden die unveraenderten
+-- Gesundheitswerte direkt an die Statusleisten-APIs weitergereicht.
+local function FillTargetSafe(group, unit)
+  local ok, powerType, token = pcall(Fill, group, unit)
+  if ok then
+    return powerType, token
+  end
+
+  local health = group.health.bar
+  pcall(function()
+    health:SetMinMaxValues(0, UnitHealthMax(unit))
+    health:SetValue(UnitHealth(unit, false))
+    health:SetStatusBarColor(0.36, 0.79, 0.43, 1)
+    group.health:SetAlpha(1)
+    group.healthText:SetText("")
+    group.power:SetAlpha(0)
+    group.powerText:SetText("")
+  end)
+end
+
 -- true, wenn gekaempft wird oder ein lebender Angreifer als Ziel dient.
 local function Engaged()
   if InCombatLockdown() or UnitAffectingCombat("player") then
@@ -863,31 +913,23 @@ local function ApplyFade(group, unit, powerType, token)
   group.power:SetAlpha(Alpha(UnitPowerPercent(unit, powerType, false, fade)))
 end
 
--- true, wenn unit identisch mit player/target/pet ist (Logik fuer targettarget).
--- Achtung: In diesem Client sind UnitGUID (secret string) UND UnitIsUnit
--- (secret boolean) secret-geschuetzt; Lua-Tests darauf sind verboten.
--- Darum: Resultat nur verwenden, wenn es KEIN secret ist (isssecretvalue),
--- sonst Fallback ueber Unit-Namen (offene Strings). Schlagen alle Pruefungen
--- fehl, gilt unit nicht als bekannter Doppel-Fram (Mini-Arcs showen dann auch
--- im Sonderfall "Ziel greift dich an").
-local function IsSameAsKnown(unit)
-  for _, other in ipairs({ "player", "target", "pet" }) do
-    local ok, same = pcall(UnitIsUnit, unit, other)
-    if ok and not issecretvalue(same) and type(same) == "boolean" and same then
-      return true
-    end
+-- Liefert eine sichere Deckkraft fuer den Lebenszustand einer Einheit.
+-- Ist der Todeszustand geschuetzt, gilt die Einheit fuer die Anzeige als lebend,
+-- damit die Zielanzeige weiter aktualisiert werden kann.
+local function UnitDisplayAlpha(unit)
+  local ok, isDead = pcall(UnitIsDeadOrGhost, unit)
+  if ok and not issecretvalue(isDead) and isDead then
+    return 0.45
   end
-  -- Fallback: Unit-Namen vergleichen, falls UnitIsUnit secret boolean liefert.
-  local ok, name = pcall(GetUnitName, unit)
-  if ok and not issecretvalue(name) and type(name) == "string" then
-    for _, other in ipairs({ "player", "pet" }) do
-      local okOther, otherName = pcall(GetUnitName, other)
-      if okOther and not issecretvalue(otherName) and type(otherName) == "string" and otherName == name then
-        return true
-      end
-    end
+  return 1
+end
+
+local function UnitExistsForDisplay(unit, assumeExistsWhenProtected)
+  local ok, exists = pcall(UnitExists, unit)
+  if ok and not issecretvalue(exists) then
+    return exists == true
   end
-  return false
+  return assumeExistsWhenProtected == true
 end
 
 function module:UpdatePlayer()
@@ -926,23 +968,21 @@ function module:UpdateTarget()
   local group = groups.target
   local db = GetDB()
   if not db.showTarget then
-    group:Hide()
-    portraits.target:Hide()
+    group:SetAlpha(0)
+    portraits.target:SetAlpha(0)
     return
   end
-  if not UnitExists("target") then
-    group:SetShown(editMode)
-    group:SetAlpha(0.55)
-    portraits.target:Hide()
+  if not UnitExistsForDisplay("target", InCombatLockdown()) then
+    group:SetAlpha(editMode and 0.55 or 0)
+    portraits.target:SetAlpha(0)
     return
   end
-  group:Show()
-  group:SetAlpha(UnitIsDeadOrGhost("target") and 0.45 or 1)
-  Fill(group, "target")
+  group:SetAlpha(UnitDisplayAlpha("target"))
+  FillTargetSafe(group, "target")
   local holder = portraits.target
   local show = db.showTargetPortrait
-  holder:SetShown(show)
-  holder.level:SetShown(show and db.showTargetLevel)
+  holder:SetAlpha(show and 1 or 0)
+  holder.level:SetAlpha(show and db.showTargetLevel and 1 or 0)
   if not show then
     return
   end
@@ -959,26 +999,26 @@ function module:UpdateTarget()
   end
 end
 
--- Ziel des Ziels: Mini-Arcs + Mini-Portrait; verborgen bei Selbe-Identitaet.
+-- Ziel des Ziels: Mini-Arcs + Mini-Portrait. Auch anzeigen, wenn es Spieler,
+-- Begleiter oder aktuelles Ziel ist; das ist bei NPC-Angriffen oft der Fall.
 function module:UpdateTargetTarget()
   if not frame or not frame:IsShown() then
     return
   end
   local group = groups.tot
   local db = GetDB()
-  local show = db.showTargetTarget and UnitExists("targettarget") and not IsSameAsKnown("targettarget")
-  group:SetShown(show or (editMode and db.showTargetTarget))
+  local show = db.showTargetTarget and UnitExistsForDisplay("targettarget", InCombatLockdown())
   if not show then
-    group:SetAlpha(0.55)
-    portraits.tot:Hide()
+    group:SetAlpha(editMode and db.showTargetTarget and 0.55 or 0)
+    portraits.tot:SetAlpha(0)
     return
   end
-  group:SetAlpha(UnitIsDeadOrGhost("targettarget") and 0.45 or 1)
-  Fill(group, "targettarget")
+  group:SetAlpha(UnitDisplayAlpha("targettarget"))
+  FillTargetSafe(group, "targettarget")
   local holder = portraits.tot
   local holderShow = db.showTargetTargetPortrait
-  holder:SetShown(holderShow)
-  holder.level:SetShown(holderShow and db.showTargetTargetLevel)
+  holder:SetAlpha(holderShow and 1 or 0)
+  holder.level:SetAlpha(holderShow and db.showTargetTargetLevel and 1 or 0)
   if not holderShow then
     return
   end
@@ -1204,7 +1244,7 @@ function module:SetEditMode(enabled)
   end
 end
 
----Situationsalpha des ganzen HUD (Kampf/Ziel/Repos).
+---Situationsdeckkraft des gesamten HUDs (Kampf/Ziel/ausserhalb des Kampfes).
 function module:ApplySituationAlpha()
   if not frame then
     return
@@ -1302,7 +1342,7 @@ UpdatePortraitCluster = function(unit)
     db[layout.portraitXKey], db[layout.portraitYKey])
 end
 
--- Komplettes Layout aus der DB: Plaetze, Skalen, Fuell-Modi, Portraits, Klicks.
+-- Vollstaendiges Layout aus der DB: Positionen, Skalierung, Fuellmodi, Portraits und Klickflaechen.
 function module:ApplySettings()
   if not frame then
     return
@@ -1395,7 +1435,7 @@ function module:ApplySettings()
   PlacePortrait(portraits.pet, petSide, petSize, petX, groups.pet.health.ring)
   PlacePortrait(portraits.target, groups.target.health.side, size, 0, groups.target.health.ring)
   PlacePortrait(portraits.tot, totSide, totSize, totX, groups.tot.health.ring)
-  -- Secure-Klick-Buttons duerfen im Combat-Lockdown weder erzeugt noch
+  -- Sichere Klickbuttons duerfen im Kampf-Lockdown weder erzeugt noch
   -- umregistriert/verschoben werden. Die komplette Secure-Aktualisierung wird
   -- nach PLAYER_REGEN_ENABLED nachgeholt.
   if InCombatLockdown() then
@@ -1493,7 +1533,6 @@ module.OnLogin = function()
   groups.pet = CreateSide(frame, "Pet")
   groups.pet:Hide()
   groups.tot = CreateSide(frame, "Tot")
-  groups.tot:Hide()
   portraits.player = CreatePortrait(groups.player, "Player", 40)
   portraits.pet = CreatePortrait(groups.pet, "Pet", 32)
   portraits.target = CreatePortrait(groups.target, "Target", 40)
@@ -1536,6 +1575,7 @@ module.OnLogin = function()
   frame:RegisterUnitEvent("UNIT_PORTRAIT_UPDATE", "player", "target", "targettarget")
   frame:RegisterUnitEvent("UNIT_FACTION", "player", "target", "targettarget")
   frame:RegisterUnitEvent("UNIT_CLASSIFICATION_CHANGED", "target", "targettarget")
+  frame:RegisterUnitEvent("UNIT_TARGET", "target")
   local petEvents = CreateFrame("Frame", nil, frame)
   petEvents:RegisterUnitEvent("UNIT_PET", "player")
   petEvents:RegisterUnitEvent("UNIT_LEVEL", "pet")
@@ -1568,9 +1608,37 @@ module.OnLogin = function()
     elseif event == "PLAYER_TARGET_CHANGED" then
       module:Update()
       RefreshTargetAuras()
+      if C_Timer and C_Timer.After then
+        C_Timer.After(0, function()
+          module:Update()
+          RefreshTargetAuras()
+        end)
+        C_Timer.After(0.15, function()
+          module:Update()
+          RefreshTargetAuras()
+        end)
+      end
+    elseif event == "PLAYER_REGEN_DISABLED" then
+      module:UpdateTarget()
+      module:UpdateTargetTarget()
+      UpdateAuras()
+      if C_Timer and C_Timer.After then
+        C_Timer.After(0, function()
+          module:UpdateTarget()
+          module:UpdateTargetTarget()
+          UpdateAuras()
+        end)
+        C_Timer.After(0.15, function()
+          module:UpdateTarget()
+          module:UpdateTargetTarget()
+          UpdateAuras()
+        end)
+      end
     elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
       module:PlaceTexts()
       module:Update()
+    elseif event == "UNIT_TARGET" then
+      module:UpdateTargetTarget()
     elseif unit == "target" then
       module:UpdateTarget()
       UpdateAuras()

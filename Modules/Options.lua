@@ -661,6 +661,7 @@ function module.CreatePanel()
   AddCheck(L("fade_quest_tracker"), "fadeQuestTracker", true)
   AddCheck(L("hide_player_frame"), "hidePlayerFrame", true)
   AddCheck(L("hide_target_frame"), "hideTargetFrame", true)
+  AddCheck(L("hide_debuff_frame"), "hideDebuffFrame", true)
 
   AddSection(L("section_calibration"))
   AddNestedNumber(L("left_start"), "left", "start", 0, 1)

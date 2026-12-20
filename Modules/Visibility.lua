@@ -1,20 +1,20 @@
--- Visibility: blendet die Blizzard-Standard-Fenster (Spieler- und Ziel-Frame)
--- einzeln aus, gesteuert ueber CleanHudDB.hidePlayerFrame / hideTargetFrame.
+-- Visibility: steuert die Blizzard-Standardfenster und Debuffanzeige.
 -- - Frames werden defensiv ueber _G gesucht (Namen koennen sich aendern).
--- - Waehrend Combat-Lockdown ist Hide/Show gesperrt: Apply wird dann gemerkt
---   und nach PLAYER_REGEN_ENABLED / PLAYER_ENTERING_WORLD nachgetragen.
+-- - Protected Frames werden im Kampf nicht per Hide/Show veraendert.
 
 local module = {}
 
 -- Zuordnung Frame-Name -> DB-Option.
 local FRAME_OPTIONS = {
   { frame = "PlayerFrame", option = "hidePlayerFrame" },
-  { frame = "TargetFrame", option = "hideTargetFrame" },
+  { frame = "TargetFrame", option = "hideTargetFrame", alpha = true },
+  { frame = "DebuffFrame", option = "hideDebuffFrame", alpha = true },
 }
 
 local applyFrame = nil
 local applyPending = false
 local targetFrameHooked = nil
+local debuffFrameHooked = nil
 local idleFadeFrame = nil
 local fadeControllers = {}
 local fadeControllerByKey = {}
@@ -300,11 +300,27 @@ local function HookTargetFrame()
     if not CleanHudDB or CleanHudDB.hideTargetFrame ~= true then
       return
     end
-    if InCombatLockdown() then
-      applyPending = true
-      return
+    -- Das geschuetzte Zielfenster laesst sich im Kampf nicht zuverlaessig
+    -- ausblenden, etwa wenn ein Angreifer zum Ziel wird. Die Deckkraft kann
+    -- angepasst werden, ohne den geschuetzten Sichtbarkeitszustand zu aendern.
+    frame:SetAlpha(0)
+  end)
+end
+
+local function HookDebuffFrame()
+  if C_AddOns and C_AddOns.LoadAddOn then
+    pcall(C_AddOns.LoadAddOn, "Blizzard_BuffFrame")
+  end
+  local debuffFrame = _G.DebuffFrame
+  if not debuffFrame or debuffFrameHooked == debuffFrame or not debuffFrame.HookScript then
+    return
+  end
+
+  debuffFrameHooked = debuffFrame
+  debuffFrame:HookScript("OnShow", function(frame)
+    if CleanHudDB and CleanHudDB.hideDebuffFrame == true then
+      frame:SetAlpha(0)
     end
-    frame:Hide()
   end)
 end
 
@@ -313,13 +329,9 @@ local function ApplyTargetFrameVisibility()
     return
   end
   HookTargetFrame()
-  if InCombatLockdown() then
-    applyPending = true
-    return
-  end
   local targetFrame = _G.TargetFrame
-  if targetFrame and targetFrame.Hide then
-    targetFrame:Hide()
+  if targetFrame and targetFrame.SetAlpha then
+    targetFrame:SetAlpha(0)
   end
 end
 
@@ -330,6 +342,15 @@ function module.Apply()
   end
   SetFadeEnabled()
   HookTargetFrame()
+  HookDebuffFrame()
+  for _, entry in ipairs(FRAME_OPTIONS) do
+    if entry.alpha then
+      local f = _G[entry.frame]
+      if f and f.SetAlpha then
+        f:SetAlpha(CleanHudDB[entry.option] == true and 0 or 1)
+      end
+    end
+  end
   if InCombatLockdown() then
     applyPending = true
     return
@@ -337,7 +358,9 @@ function module.Apply()
   applyPending = false
   for _, entry in ipairs(FRAME_OPTIONS) do
     local f = _G[entry.frame]
-    if f and f.Show and f.Hide then
+    if f and entry.alpha and f.SetAlpha then
+      f:SetAlpha(CleanHudDB[entry.option] == true and 0 or 1)
+    elseif f and f.Show and f.Hide then
       if CleanHudDB[entry.option] == true then
         f:Hide()
       else
