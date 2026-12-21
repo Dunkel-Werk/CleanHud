@@ -50,9 +50,8 @@ local function CreateButton()
   iconBackground:SetPoint("CENTER")
 
   local icon = button:CreateTexture(nil, "ARTWORK", nil, 1)
-  icon:SetTexture("Interface\\AddOns\\CleanHud\\media\\Dunkelwerk")
+  icon:SetTexture("Interface\\AddOns\\CleanHud\\media\\cleanhud_logo_2")
   icon:SetSize(23, 23)
-  icon:SetTexCoord(0.29, 0.70, 0.25, 0.66)
   icon:SetPoint("CENTER", button, "CENTER", 0, 0)
 
   local border = button:CreateTexture(nil, "OVERLAY")

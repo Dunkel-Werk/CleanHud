@@ -27,15 +27,23 @@ local FILL_MODES = { "vertical", "sphere", "radial" }
 local POSITION_KEYS = {
   playerOffsetX = true, playerOffsetY = true,
   playerValuesOffsetX = true, playerValuesOffsetY = true,
+  playerHealthValuesOffsetX = true, playerHealthValuesOffsetY = true,
+  playerPowerValuesOffsetX = true, playerPowerValuesOffsetY = true,
   playerPortraitOffsetX = true, playerPortraitOffsetY = true,
   petOffsetX = true, petOffsetY = true,
   petValuesOffsetX = true, petValuesOffsetY = true,
+  petHealthValuesOffsetX = true, petHealthValuesOffsetY = true,
+  petPowerValuesOffsetX = true, petPowerValuesOffsetY = true,
   petPortraitOffsetX = true, petPortraitOffsetY = true,
   targetOffsetX = true, targetOffsetY = true,
   targetValuesOffsetX = true, targetValuesOffsetY = true,
+  targetHealthValuesOffsetX = true, targetHealthValuesOffsetY = true,
+  targetPowerValuesOffsetX = true, targetPowerValuesOffsetY = true,
   targetPortraitOffsetX = true, targetPortraitOffsetY = true,
   totOffsetX = true, totOffsetY = true,
   totValuesOffsetX = true, totValuesOffsetY = true,
+  totHealthValuesOffsetX = true, totHealthValuesOffsetY = true,
+  totPowerValuesOffsetX = true, totPowerValuesOffsetY = true,
   totPortraitOffsetX = true, totPortraitOffsetY = true,
 }
 
@@ -486,13 +494,13 @@ function module.CreatePanel()
 
   local sidebar = CreateFrame("Frame", nil, panel)
   sidebar:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -48)
-  sidebar:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 12, 12)
+  sidebar:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 12, 34)
   sidebar:SetWidth(SIDEBAR_WIDTH)
   AddPanelSurface(sidebar, { 0.025, 0.025, 0.035, 0.9 }, { 0.35, 0.33, 0.28, 0.9 })
 
   contentPanel = CreateFrame("Frame", nil, panel)
   contentPanel:SetPoint("TOPLEFT", panel, "TOPLEFT", SIDEBAR_WIDTH + 22, -48)
-  contentPanel:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -14, 12)
+  contentPanel:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -14, 34)
   AddPanelSurface(contentPanel, { 0.035, 0.035, 0.045, 0.86 }, { 0.45, 0.4, 0.3, 0.9 })
 
   positionTabs = {}
@@ -522,12 +530,19 @@ function module.CreatePanel()
 
   local title = NewLabel(panel, L("title"), "GameFontNormalLarge")
   local titleLogo = panel:CreateTexture(nil, "ARTWORK")
-  titleLogo:SetTexture("Interface\\AddOns\\CleanHud\\media\\Dunkelwerk")
+  titleLogo:SetTexture("Interface\\AddOns\\CleanHud\\media\\cleanhud_logo_2")
   titleLogo:SetSize(26, 26)
-  titleLogo:SetTexCoord(0.29, 0.70, 0.25, 0.66)
   titleLogo:SetPoint("LEFT", panel, "TOPLEFT", SIDEBAR_WIDTH + 24, -23)
   title:ClearAllPoints()
   title:SetPoint("LEFT", titleLogo, "RIGHT", 7, 0)
+
+  local footerCredit = NewLabel(panel, L("footer_credit"), "GameFontNormalSmall")
+  footerCredit:SetPoint("BOTTOM", panel, "BOTTOM", -7, 11)
+  footerCredit:SetTextColor(0.72, 0.69, 0.62)
+  local footerLogo = panel:CreateTexture(nil, "ARTWORK")
+  footerLogo:SetTexture("Interface\\AddOns\\CleanHud\\media\\Dunkelwerk")
+  footerLogo:SetSize(40, 40)
+  footerLogo:SetPoint("LEFT", footerCredit, "RIGHT", 5, 0)
 
   local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -4, -4)
@@ -570,9 +585,8 @@ function module.CreatePanel()
   AddSection(L("section_general"))
   AddCheck(L("arcs_enabled"), "enabled")
   AddDropdown(L("bar_shape"), "fillMode", FILL_MODES)
-  AddNumber(L("scale"), "scale", 0.05, 2.0, "%.2f")
-  AddNumber(L("size"), "size", 100, 600, "%.0f")
-
+  AddNumber(L("scale"), "scale", 1, 5, "%.2f")
+  AddNumber(L("size"), "size", 100, 500, "%.0f")
   currentTab = "positions"
   currentSubTab = "player"
   AddSection(L("drag_player"))
@@ -581,6 +595,10 @@ function module.CreatePanel()
   AddNumber(L("player_y"), "playerOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("player_values_x"), "playerValuesOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("player_values_y"), "playerValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("player_health_values_x"), "playerHealthValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("player_health_values_y"), "playerHealthValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("player_power_values_x"), "playerPowerValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("player_power_values_y"), "playerPowerValuesOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("player_portrait_x"), "playerPortraitOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("player_portrait_y"), "playerPortraitOffsetY", -1000, 1000, "%.0f")
 
@@ -591,6 +609,10 @@ function module.CreatePanel()
   AddNumber(L("pet_y"), "petOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("pet_values_x"), "petValuesOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("pet_values_y"), "petValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("pet_health_values_x"), "petHealthValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("pet_health_values_y"), "petHealthValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("pet_power_values_x"), "petPowerValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("pet_power_values_y"), "petPowerValuesOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("pet_portrait_x"), "petPortraitOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("pet_portrait_y"), "petPortraitOffsetY", -1000, 1000, "%.0f")
 
@@ -601,6 +623,10 @@ function module.CreatePanel()
   AddNumber(L("target_y"), "targetOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("target_values_x"), "targetValuesOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("target_values_y"), "targetValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("target_health_values_x"), "targetHealthValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("target_health_values_y"), "targetHealthValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("target_power_values_x"), "targetPowerValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("target_power_values_y"), "targetPowerValuesOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("target_portrait_x"), "targetPortraitOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("target_portrait_y"), "targetPortraitOffsetY", -1000, 1000, "%.0f")
 
@@ -611,9 +637,31 @@ function module.CreatePanel()
   AddNumber(L("target_of_target_y"), "totOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("tot_values_x"), "totValuesOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("tot_values_y"), "totValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("tot_health_values_x"), "totHealthValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("tot_health_values_y"), "totHealthValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("tot_power_values_x"), "totPowerValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("tot_power_values_y"), "totPowerValuesOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("tot_portrait_x"), "totPortraitOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("tot_portrait_y"), "totPortraitOffsetY", -1000, 1000, "%.0f")
   currentSubTab = nil
+  AddButton(L("reset_positions"), function()
+    local db = ArcDB()
+    if not db then return end
+    for _, key in ipairs({
+      "playerOffsetY", "playerValuesOffsetY", "playerPortraitOffsetY",
+      "playerHealthValuesOffsetY", "playerPowerValuesOffsetY",
+      "petOffsetY", "petValuesOffsetY", "petPortraitOffsetY",
+      "petHealthValuesOffsetY", "petPowerValuesOffsetY",
+      "targetOffsetY", "targetValuesOffsetY", "targetPortraitOffsetY",
+      "targetHealthValuesOffsetY", "targetPowerValuesOffsetY",
+      "totOffsetY", "totValuesOffsetY", "totPortraitOffsetY",
+      "totHealthValuesOffsetY", "totPowerValuesOffsetY",
+    }) do
+      db[key] = 0
+    end
+    Apply()
+    RefreshAll()
+  end, "reset_positions")
 
   currentTab = "opacity"
   AddSection(L("section_opacity"))

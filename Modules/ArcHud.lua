@@ -23,7 +23,7 @@ local TEXTURE_SIZE = 256
 local RING_RADIUS = { outer = 124 / TEXTURE_SIZE, inner = 110 / TEXTURE_SIZE }
 local BAR_WIDTH = 22
 local BAR_WIDTH_SCALE = 300
-local BAR_PAIR_CENTER, BAR_PAIR_DISTANCE = 26, 24
+local BAR_PAIR_GAP = 2
 local ARC_END = 0.41
 local PET_SCALE = 0.8
 local TOT_SCALE = 0.55
@@ -33,7 +33,6 @@ local BAR_TEXT_GAP = 3
 local TEXT_STACK_LINE_HEIGHT, TEXT_STACK_GAP = 14, 4
 local AURA_ICON_SIZE, AURA_ICON_GAP, AURA_ICON_LIMIT = 18, 1, 6
 local MENU_BUTTON_SIZE = 14
-local MENU_BUTTON_SCALE = 1.5
 
 local POWER_COLORS = {
   MANA = { 0.24, 0.52, 1.00 },
@@ -61,34 +60,50 @@ local ARC_SLOTS = { { "left", "outer" }, { "left", "inner" }, { "right", "inner"
 local ARC_KEYS = { "myPower", "myHealth", "targetHealth", "targetPower" }
 
 local defaults = {
-  dbVersion = 3,
+  dbVersion = 10,
   enabled = true,
   scale = 1,
-  size = 300,
+  size = 250,
   -- Individuelle Verschiebungen der vier Arc-Gruppen (relativ zum Hauptframe,
   -- justierbar per Slidern im Optionen-Bereich "Position der Gruppen").
-  playerOffsetX = 0,
+  playerOffsetX = -75,
   playerOffsetY = 0,
   playerValuesOffsetX = 0,
   playerValuesOffsetY = 0,
+  playerHealthValuesOffsetX = 0,
+  playerHealthValuesOffsetY = 0,
+  playerPowerValuesOffsetX = 0,
+  playerPowerValuesOffsetY = 0,
   playerPortraitOffsetX = 0,
   playerPortraitOffsetY = 0,
-  petOffsetX = 0,
+  petOffsetX = -175,
   petOffsetY = 0,
   petValuesOffsetX = 0,
   petValuesOffsetY = 0,
+  petHealthValuesOffsetX = 0,
+  petHealthValuesOffsetY = 0,
+  petPowerValuesOffsetX = 0,
+  petPowerValuesOffsetY = 0,
   petPortraitOffsetX = 0,
   petPortraitOffsetY = 0,
-  targetOffsetX = 0,
+  targetOffsetX = 75,
   targetOffsetY = 0,
   targetValuesOffsetX = 0,
   targetValuesOffsetY = 0,
+  targetHealthValuesOffsetX = 0,
+  targetHealthValuesOffsetY = 0,
+  targetPowerValuesOffsetX = 0,
+  targetPowerValuesOffsetY = 0,
   targetPortraitOffsetX = 0,
   targetPortraitOffsetY = 0,
-  totOffsetX = 0,
+  totOffsetX = 175,
   totOffsetY = 0,
   totValuesOffsetX = 0,
   totValuesOffsetY = 0,
+  totHealthValuesOffsetX = 0,
+  totHealthValuesOffsetY = 0,
+  totPowerValuesOffsetX = 0,
+  totPowerValuesOffsetY = 0,
   totPortraitOffsetX = 0,
   totPortraitOffsetY = 0,
   arcOrder = table.concat(ARC_KEYS, ","),
@@ -176,6 +191,38 @@ local function EnsureDefaults()
     end
     db.offsetX, db.offsetY, db.arcGap = nil, nil, nil
   end
+  -- Groessere Grunddarstellung: gespeicherte Groesse und Skalierung jeweils verdreifachen.
+  if oldVersion < 4 then
+    db.size = (tonumber(db.size) or 300) * 3
+    db.scale = (tonumber(db.scale) or 1) * 3
+  end
+  if oldVersion < 7 then
+    local savedSize = tonumber(db.size) or 250
+    local savedScale = tonumber(db.scale) or 1
+    if savedSize == 900 and savedScale == 3 then
+      savedSize, savedScale = 250, 1
+    end
+    db.size = math.max(100, math.min(500, savedSize))
+    db.scale = math.max(1, math.min(5, savedScale))
+  end
+  if oldVersion < 8 then
+    for key, value in pairs({
+      playerOffsetX = -100,
+      petOffsetX = -150,
+      targetOffsetX = 50,
+      totOffsetX = 150,
+    }) do
+      if tonumber(db[key]) == 0 then db[key] = value end
+    end
+  end
+  if oldVersion < 9 then
+    if tonumber(db.playerOffsetX) == -100 then db.playerOffsetX = -75 end
+    if tonumber(db.targetOffsetX) == 50 then db.targetOffsetX = 75 end
+  end
+  if oldVersion < 10 then
+    if tonumber(db.petOffsetX) == -150 then db.petOffsetX = -175 end
+    if tonumber(db.totOffsetX) == 150 then db.totOffsetX = 175 end
+  end
   local function Merge(db, defs)
     for key, value in pairs(defs) do
       if type(value) == "table" then
@@ -199,6 +246,7 @@ local function EnsureDefaults()
   if type(right) == "table" and right.start == 0.91 and right.finish == 0.68 and right.reverse == true then
     right.start, right.finish = 0.9217, 0.6565
   end
+  db.dbVersion = defaults.dbVersion
 end
 
 local curves = {}
@@ -227,11 +275,6 @@ function module:BuildCurves()
     { 0.00, 1.00, 0.00, 0.00 },
     { 0.25, healthColor.r, healthColor.g, healthColor.b },
     { 1.00, healthColor.r, healthColor.g, healthColor.b },
-  }, Enum.LuaCurveType.Step)
-  curves.threatColor = ColorCurve({
-    { 0, 0.20, 0.90, 0.25 },
-    { 51, 1.00, 0.82, 0.12 },
-    { 91, 1.00, 0.18, 0.16 },
   }, Enum.LuaCurveType.Step)
   curves.fadeFull = ColorCurve({ { 0, 1, 1, 1, 1 }, { 0.995, 1, 1, 1, idle } }, Enum.LuaCurveType.Step)
   curves.fadeEmpty = ColorCurve({ { 0, 1, 1, 1, idle }, { 0.005, 1, 1, 1, 1 } }, Enum.LuaCurveType.Step)
@@ -277,7 +320,7 @@ local function PlaceArc(arc, side, ring, x, size)
   arc.side, arc.ring = side, ring
   if mode == "sphere" or mode == "vertical" then
     local textureName = mode == "vertical" and "bar" or mode
-    arc.track:SetTexture(MEDIA .. "shape_track_" .. textureName)
+    arc.track:SetTexture(MEDIA .. "shape_track_" .. textureName .. "_final")
     if mode == "sphere" then
       local half = arc.isHealth and "left" or "right"
       if arc.isHealth then arc.track:Show() else arc.track:Hide() end
@@ -291,12 +334,13 @@ local function PlaceArc(arc, side, ring, x, size)
       end
     else
       arc.track:Show()
-      arc.prediction:SetStatusBarTexture(MEDIA .. "shape_fill_" .. textureName)
-      arc.bar:SetStatusBarTexture(MEDIA .. "shape_fill_" .. textureName)
+      arc.prediction:SetStatusBarTexture(MEDIA .. "shape_fill_bar_round")
+      arc.bar:SetStatusBarTexture(MEDIA .. "shape_fill_bar_round")
       arc.gloss:Hide()
     end
   else
     arc.track:Show()
+    arc.track:SetAllPoints(arc)
     arc.track:SetTexture(MEDIA .. "arc_track_" .. side .. "_" .. ring)
     arc.prediction:SetStatusBarTexture(MEDIA .. "arc_fill_" .. side .. "_" .. ring)
     arc.bar:SetStatusBarTexture(MEDIA .. "arc_fill_" .. side .. "_" .. ring)
@@ -306,21 +350,20 @@ local function PlaceArc(arc, side, ring, x, size)
   if mode == "vertical" then
     local sign = side == "left" and -1 or 1
     local width, height = BAR_WIDTH * size / BAR_WIDTH_SCALE, size * 0.62
-    local currentGap = math.max(0, BAR_PAIR_DISTANCE - width)
-    local centerDistance = BAR_PAIR_DISTANCE - currentGap * 0.5
-    local offset = BAR_PAIR_CENTER + (ring == "outer" and centerDistance or -centerDistance) / 2
-    if arc:GetParent().prefix == "Pet" then offset = offset + 34 end
+    local centerDistance = width + BAR_PAIR_GAP
+    local offset = (ring == "outer" and centerDistance or -centerDistance) / 2
     local centerX = sign * offset
     arc:SetSize(width, height)
+    arc.track:ClearAllPoints()
+    arc.track:SetSize(width * (26 / 22), height)
+    arc.track:SetPoint("CENTER", arc, "CENTER")
     arc.x = centerX
     arc:SetPoint("CENTER", arc:GetParent(), "CENTER", centerX, 0)
   elseif mode == "sphere" then
-    local sign = side == "left" and -1 or 1
     local dimension = math.max(24, size * 0.56)
-    local offset = dimension * 1.4
-    if arc:GetParent().prefix == "Pet" then offset = dimension * 3.2 end
-    local centerX = sign * offset
+    local centerX = 0
     arc:SetSize(dimension, dimension)
+    arc.track:SetAllPoints(arc)
     arc.x = centerX
     arc:SetPoint("CENTER", arc:GetParent(), "CENTER", centerX, 0)
   else
@@ -395,7 +438,8 @@ local function CreateSide(parent, prefix)
 end
 
 -- Leben und Kraft teilen sich eine Spalte und werden vertikal gestapelt.
-local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferLeft, offsetX, offsetY)
+local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferLeft,
+    offsetX, offsetY, firstOffsetX, firstOffsetY, secondOffsetX, secondOffsetY)
   local firstCenterX = firstArc:GetCenter()
   local secondCenterX = secondArc:GetCenter()
   if not firstCenterX or not secondCenterX then
@@ -499,11 +543,15 @@ local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferL
       textAnchor = "LEFT"
       xOffset = BAR_TEXT_GAP
     end
-    firstText:SetPoint(textAnchor, edgeArc, edgePoint, xOffset + offsetX, stackOffset + offsetY)
-    secondText:SetPoint(textAnchor, edgeArc, edgePoint, xOffset + offsetX, -stackOffset + offsetY)
+    firstText:SetPoint(textAnchor, edgeArc, edgePoint,
+      xOffset + offsetX + firstOffsetX, stackOffset + offsetY + firstOffsetY)
+    secondText:SetPoint(textAnchor, edgeArc, edgePoint,
+      xOffset + offsetX + secondOffsetX, -stackOffset + offsetY + secondOffsetY)
   else
-    firstText:SetPoint(anchor, firstArc, "CENTER", desiredAnchorX - firstCenterX + offsetX, stackOffset + offsetY)
-    secondText:SetPoint(anchor, secondArc, "CENTER", desiredAnchorX - secondCenterX + offsetX, -stackOffset + offsetY)
+    firstText:SetPoint(anchor, firstArc, "CENTER",
+      desiredAnchorX - firstCenterX + offsetX + firstOffsetX, stackOffset + offsetY + firstOffsetY)
+    secondText:SetPoint(anchor, secondArc, "CENTER",
+      desiredAnchorX - secondCenterX + offsetX + secondOffsetX, -stackOffset + offsetY + secondOffsetY)
   end
 end
 
@@ -535,28 +583,6 @@ local function CreatePortrait(parent, prefix, holderSize)
   holder.ring = ring
   holder.laurel = laurel
   holder.level = level
-  if prefix == "Target" then
-    local threatText = holder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    threatText:SetSize(48, 14)
-    threatText:SetPoint("LEFT", holder, "RIGHT", 5, 0)
-    threatText:SetJustifyH("LEFT")
-    threatText:SetShadowOffset(1, -1)
-    threatText:SetShadowColor(0, 0, 0, 1)
-    threatText:SetText("")
-    threatText:SetTextColor(0.7, 0.7, 0.7, 1)
-    holder.threatText = threatText
-    local threatTooltip = CreateFrame("Frame", nil, holder)
-    threatTooltip:SetAllPoints(threatText)
-    threatTooltip:EnableMouse(true)
-    threatTooltip:SetScript("OnEnter", function(self)
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(L("threat_tooltip"))
-      GameTooltip:Show()
-    end)
-    threatTooltip:SetScript("OnLeave", function()
-      GameTooltip:Hide()
-    end)
-  end
   holder.auras = {}
   return holder
 end
@@ -696,11 +722,9 @@ end
 local function PortraitOffset(holder, side, size, xBase, ring)
   local mode = GetDB().fillMode
   if mode == "linear" then mode = "vertical" end
-  local sign = side == "left" and -1 or 1
   if mode == "sphere" then
     local dimension = math.max(24, size * 0.56)
-    local offset = holder:GetParent().prefix == "Pet" and 3.2 or 1.4
-    return sign * dimension * offset, dimension / 2 + holder:GetHeight() / 2 + 26
+    return 0, dimension / 2 + holder:GetHeight() / 2 + 26
   end
   if mode == "vertical" then
     local levelHeight, levelGap = 14, 3
@@ -960,30 +984,6 @@ local function UnitExistsForDisplay(unit, assumeExistsWhenProtected)
   return assumeExistsWhenProtected == true
 end
 
-local function UpdateTargetThreat()
-  local text = portraits.target and portraits.target.threatText
-  if not text then
-    return
-  end
-  if not UnitDetailedThreatSituation then
-    text:SetText("")
-    return
-  end
-
-  -- The third return value is the player's scaled threat percentage for the
-  -- current target. The client caps this value at 100; pass it directly to the
-  -- FontString so secret combat values are never read or clamped in Lua.
-  local ok, _, _, threatPercent = pcall(UnitDetailedThreatSituation, "player", "target")
-  if not ok or (not issecretvalue(threatPercent) and threatPercent == nil) then
-    text:SetText("")
-    text:SetTextColor(0.7, 0.7, 0.7, 1)
-  else
-    local color = curves.threatColor:Evaluate(threatPercent)
-    text:SetTextColor(color:GetRGBA())
-    text:SetFormattedText("%.0f%%", threatPercent)
-  end
-end
-
 function module:UpdatePlayer()
   if not frame or not frame:IsShown() then
     return
@@ -1022,13 +1022,11 @@ function module:UpdateTarget()
   if not db.showTarget then
     group:SetAlpha(0)
     portraits.target:SetAlpha(0)
-    UpdateTargetThreat()
     return
   end
   if not UnitExistsForDisplay("target", InCombatLockdown()) then
     group:SetAlpha(editMode and 0.55 or 0)
     portraits.target:SetAlpha(0)
-    UpdateTargetThreat()
     return
   end
   group:SetAlpha(UnitDisplayAlpha("target"))
@@ -1051,7 +1049,6 @@ function module:UpdateTarget()
     holder.level:SetText("??")
     holder.level:SetTextColor(1, 0.2, 0.2)
   end
-  UpdateTargetThreat()
 end
 
 -- Ziel des Ziels: Mini-Arcs + Mini-Portrait. Auch anzeigen, wenn es Spieler,
@@ -1171,13 +1168,14 @@ local function FinishDrag(entry, applySettings)
   return true
 end
 
-local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, isPortrait, unit)
+local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, isPortrait, unit, valueType)
   local entry = {
     group = group,
     xKey = xKey,
     yKey = yKey,
     visibleKey = visibleKey,
     isValues = isValues,
+    valueType = valueType,
     isPortrait = isPortrait,
     unit = unit,
   }
@@ -1193,12 +1191,10 @@ local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, 
   local handleBackground = handle:CreateTexture(nil, "BACKGROUND")
   handleBackground:SetAllPoints(handle)
   handleBackground:SetTexture("Interface\\Buttons\\WHITE8X8")
-  handleBackground:SetVertexColor(0.05, 0.05, 0.05, 0.88)
   local handleBorders = {}
   for index = 1, 4 do
     handleBorders[index] = handle:CreateTexture(nil, "BORDER")
     handleBorders[index]:SetTexture("Interface\\Buttons\\WHITE8X8")
-    handleBorders[index]:SetVertexColor(0.95, 0.75, 0.15, 0.95)
   end
   handleBorders[1]:SetPoint("TOPLEFT", handle, "TOPLEFT")
   handleBorders[1]:SetPoint("TOPRIGHT", handle, "TOPRIGHT")
@@ -1215,6 +1211,20 @@ local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, 
   local text = handle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   text:SetPoint("CENTER")
   text:SetText(label)
+  local function SetHandleVisual(backgroundAlpha, borderAlpha, textAlpha)
+    handleBackground:SetVertexColor(0.05, 0.05, 0.05, backgroundAlpha)
+    for _, border in ipairs(handleBorders) do
+      border:SetVertexColor(0.95, 0.75, 0.15, borderAlpha)
+    end
+    text:SetTextColor(1, 0.82, 0.2, textAlpha)
+  end
+  SetHandleVisual(0.06, 0.42, 0)
+  handle:SetScript("OnEnter", function()
+    SetHandleVisual(0.42, 0.85, 1)
+  end)
+  handle:SetScript("OnLeave", function()
+    SetHandleVisual(0.06, 0.42, 0)
+  end)
   entry.handle = handle
   handle:SetScript("OnMouseDown", function(_, mouseButton)
     if not editMode or mouseButton ~= "LeftButton" then
@@ -1249,7 +1259,8 @@ PlaceDragHandles = function()
     local group = entry.group
     if entry.isValues then
       entry.handle:ClearAllPoints()
-      entry.handle:SetPoint("CENTER", group.healthText, "CENTER", 0, 0)
+      local text = entry.valueType == "power" and group.powerText or group.healthText
+      entry.handle:SetPoint("CENTER", text, "CENTER", 0, 0)
     elseif entry.isPortrait then
       local holder = portraits[entry.unit]
       if holder then
@@ -1330,11 +1341,15 @@ function module:PlaceTexts()
     local preferLeft = name == "target" or name == "tot"
     local db = GetDB()
     PlaceTextPair(group.healthText, group.health, group.powerText, group.power, preferLeft,
-      db[name .. "ValuesOffsetX"], db[name .. "ValuesOffsetY"])
+      db[name .. "ValuesOffsetX"], db[name .. "ValuesOffsetY"],
+      db[name .. "HealthValuesOffsetX"], db[name .. "HealthValuesOffsetY"],
+      db[name .. "PowerValuesOffsetX"], db[name .. "PowerValuesOffsetY"])
   end
   local db = GetDB()
   PlaceTextPair(groups.pet.healthText, groups.pet.health, groups.pet.powerText, groups.pet.power, false,
-    db.petValuesOffsetX, db.petValuesOffsetY)
+    db.petValuesOffsetX, db.petValuesOffsetY,
+    db.petHealthValuesOffsetX, db.petHealthValuesOffsetY,
+    db.petPowerValuesOffsetX, db.petPowerValuesOffsetY)
 end
 
 -- Verdeckte Secure-Klickflaeche auf dem Portrait; links bleibt Anwaehlen moeglich.
@@ -1375,7 +1390,7 @@ local function PlaceMenuButton(unit, portraitVisible)
     or portraits.tot
   button:ClearAllPoints()
   -- Unter dem Portrait zentrieren; die Stufe wird darunter angeordnet.
-  button:SetScale(MENU_BUTTON_SCALE)
+  button:SetScale(GetDB().scale)
   if portraitVisible then
     button:SetPoint("CENTER", portrait, "BOTTOM", 0, -7)
   else
@@ -1596,19 +1611,23 @@ module.OnLogin = function()
   CreateAuraContainer(portraits.target, "target", "HELPFUL", "buffs", AURA_ICON_SIZE + AURA_ICON_GAP)
   CreateAuraContainer(portraits.target, "target", "HARMFUL", "debuffs", 0)
   CreateDragHandle(L("drag_player"), groups.player, "playerOffsetX", "playerOffsetY")
-  CreateDragHandle(L("drag_player_values"), groups.player, "playerValuesOffsetX", "playerValuesOffsetY", nil, true)
+  CreateDragHandle(L("drag_player_health_values"), groups.player, "playerHealthValuesOffsetX", "playerHealthValuesOffsetY", nil, true, false, nil, "health")
+  CreateDragHandle(L("drag_player_power_values"), groups.player, "playerPowerValuesOffsetX", "playerPowerValuesOffsetY", nil, true, false, nil, "power")
   CreateDragHandle(L("drag_player_portrait"), groups.player, "playerPortraitOffsetX", "playerPortraitOffsetY",
     nil, false, true, "player")
   CreateDragHandle(L("drag_pet"), groups.pet, "petOffsetX", "petOffsetY", "showPet")
-  CreateDragHandle(L("drag_pet_values"), groups.pet, "petValuesOffsetX", "petValuesOffsetY", "showPet", true)
+  CreateDragHandle(L("drag_pet_health_values"), groups.pet, "petHealthValuesOffsetX", "petHealthValuesOffsetY", "showPet", true, false, nil, "health")
+  CreateDragHandle(L("drag_pet_power_values"), groups.pet, "petPowerValuesOffsetX", "petPowerValuesOffsetY", "showPet", true, false, nil, "power")
   CreateDragHandle(L("drag_pet_portrait"), groups.pet, "petPortraitOffsetX", "petPortraitOffsetY",
     "showPet", false, true, "pet")
   CreateDragHandle(L("drag_target"), groups.target, "targetOffsetX", "targetOffsetY", "showTarget")
-  CreateDragHandle(L("drag_target_values"), groups.target, "targetValuesOffsetX", "targetValuesOffsetY", "showTarget", true)
+  CreateDragHandle(L("drag_target_health_values"), groups.target, "targetHealthValuesOffsetX", "targetHealthValuesOffsetY", "showTarget", true, false, nil, "health")
+  CreateDragHandle(L("drag_target_power_values"), groups.target, "targetPowerValuesOffsetX", "targetPowerValuesOffsetY", "showTarget", true, false, nil, "power")
   CreateDragHandle(L("drag_target_portrait"), groups.target, "targetPortraitOffsetX", "targetPortraitOffsetY",
     "showTarget", false, true, "target")
   CreateDragHandle(L("drag_target_of_target"), groups.tot, "totOffsetX", "totOffsetY", "showTargetTarget")
-  CreateDragHandle(L("drag_tot_values"), groups.tot, "totValuesOffsetX", "totValuesOffsetY", "showTargetTarget", true)
+  CreateDragHandle(L("drag_tot_health_values"), groups.tot, "totHealthValuesOffsetX", "totHealthValuesOffsetY", "showTargetTarget", true, false, nil, "health")
+  CreateDragHandle(L("drag_tot_power_values"), groups.tot, "totPowerValuesOffsetX", "totPowerValuesOffsetY", "showTargetTarget", true, false, nil, "power")
   CreateDragHandle(L("drag_tot_portrait"), groups.tot, "totPortraitOffsetX", "totPortraitOffsetY",
     "showTargetTarget", false, true, "targettarget")
   module:BuildCurves()
@@ -1648,8 +1667,6 @@ module.OnLogin = function()
     "PLAYER_REGEN_DISABLED",
     "PLAYER_REGEN_ENABLED",
     "PLAYER_TARGET_CHANGED",
-    "UNIT_THREAT_LIST_UPDATE",
-    "UNIT_THREAT_SITUATION_UPDATE",
     "PLAYER_DEAD",
     "PLAYER_ALIVE",
     "PLAYER_UNGHOST",
@@ -1662,8 +1679,6 @@ module.OnLogin = function()
   frame:SetScript("OnEvent", function(_, event, unit)
     if event == "UNIT_AURA" then
       UpdateAuras()
-    elseif event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_THREAT_SITUATION_UPDATE" then
-      UpdateTargetThreat()
     elseif event == "PLAYER_TARGET_CHANGED" then
       module:Update()
       RefreshTargetAuras()
@@ -1712,18 +1727,6 @@ module.OnLogin = function()
         module:ApplySettings()
       end
       module:Update()
-    end
-  end)
-  local threatUpdateElapsed = 0
-  frame:SetScript("OnUpdate", function(_, elapsed)
-    if not InCombatLockdown() then
-      threatUpdateElapsed = 0
-      return
-    end
-    threatUpdateElapsed = threatUpdateElapsed + elapsed
-    if threatUpdateElapsed >= 0.1 then
-      threatUpdateElapsed = 0
-      UpdateTargetThreat()
     end
   end)
   module:ApplySettings()

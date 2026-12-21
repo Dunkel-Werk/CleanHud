@@ -3,7 +3,7 @@
 ## Notes: Replaces parts of the default HUD with configurable arc elements.
 ## Notes-deDE: Ersetzt Teile des Standard-HUDs durch konfigurierbare Bogenelemente.
 ## Version: 1.1.0
-## IconTexture: Interface\AddOns\CleanHud\media\Dunkelwerk
+## IconTexture: Interface\AddOns\CleanHud\media\cleanhud_logo_2
 ## SavedVariables: CleanHudDB
 
 Core.lua
