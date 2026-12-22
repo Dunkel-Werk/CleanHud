@@ -11,7 +11,7 @@
 -- - Bogenfuellung: StatusBar im Radialmodus mit Kalibrierung pro Seite.
 --   Feather bleibt auf 0, da ein positiver Wert sichtbare Luecken an den
 --   Bogenenden erzeugt.
--- - Kalibrierung live justierbar: /chudarc calib left|right start|finish|reverse <wert>.
+-- - Kalibrierung live justierbar: /cleanhud calib left|right start|finish|reverse <wert>.
 -- - Texturen liegen in CleanHud\media (aus CrescentHUD uebernommen).
 -- - Ziel des Ziels: kleines Bogenpaar (55 %) und Mini-Portrait rechts neben den Zielboegen.
 
@@ -60,7 +60,7 @@ local ARC_SLOTS = { { "left", "outer" }, { "left", "inner" }, { "right", "inner"
 local ARC_KEYS = { "myPower", "myHealth", "targetHealth", "targetPower" }
 
 local defaults = {
-  dbVersion = 10,
+  dbVersion = 12,
   enabled = true,
   scale = 1,
   size = 250,
@@ -222,6 +222,12 @@ local function EnsureDefaults()
   if oldVersion < 10 then
     if tonumber(db.petOffsetX) == -150 then db.petOffsetX = -175 end
     if tonumber(db.totOffsetX) == 150 then db.totOffsetX = 175 end
+  end
+  if oldVersion < 11 and tonumber(db.totOffsetX) == 175 then
+    db.totOffsetX = 275
+  end
+  if oldVersion < 12 and tonumber(db.totOffsetX) == 275 then
+    db.totOffsetX = 175
   end
   local function Merge(db, defs)
     for key, value in pairs(defs) do
@@ -1186,44 +1192,28 @@ local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, 
   local handleWidth = math.max(44, math.min(140, #label * 5 + 12))
   handle:SetSize(handleWidth, 18)
   handle:SetPoint("CENTER", group, "CENTER", 0, 0)
-  handle:SetFrameStrata("TOOLTIP")
+  -- Unter dem Einstellungsfenster (DIALOG) halten, damit die Griffe dessen
+  -- Inhalt nicht überdecken; weiterhin über dem eigentlichen HUD anzeigen.
+  handle:SetFrameStrata("HIGH")
   handle:SetClampedToScreen(true)
   local handleBackground = handle:CreateTexture(nil, "BACKGROUND")
   handleBackground:SetAllPoints(handle)
   handleBackground:SetTexture("Interface\\Buttons\\WHITE8X8")
-  local handleBorders = {}
-  for index = 1, 4 do
-    handleBorders[index] = handle:CreateTexture(nil, "BORDER")
-    handleBorders[index]:SetTexture("Interface\\Buttons\\WHITE8X8")
-  end
-  handleBorders[1]:SetPoint("TOPLEFT", handle, "TOPLEFT")
-  handleBorders[1]:SetPoint("TOPRIGHT", handle, "TOPRIGHT")
-  handleBorders[1]:SetHeight(1)
-  handleBorders[2]:SetPoint("BOTTOMLEFT", handle, "BOTTOMLEFT")
-  handleBorders[2]:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT")
-  handleBorders[2]:SetHeight(1)
-  handleBorders[3]:SetPoint("TOPLEFT", handle, "TOPLEFT")
-  handleBorders[3]:SetPoint("BOTTOMLEFT", handle, "BOTTOMLEFT")
-  handleBorders[3]:SetWidth(1)
-  handleBorders[4]:SetPoint("TOPRIGHT", handle, "TOPRIGHT")
-  handleBorders[4]:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT")
-  handleBorders[4]:SetWidth(1)
   local text = handle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   text:SetPoint("CENTER")
   text:SetText(label)
-  local function SetHandleVisual(backgroundAlpha, borderAlpha, textAlpha)
+  text:SetShadowOffset(1, -1)
+  text:SetShadowColor(0, 0, 0, 0.9)
+  local function SetHandleVisual(backgroundAlpha, textAlpha)
     handleBackground:SetVertexColor(0.05, 0.05, 0.05, backgroundAlpha)
-    for _, border in ipairs(handleBorders) do
-      border:SetVertexColor(0.95, 0.75, 0.15, borderAlpha)
-    end
     text:SetTextColor(1, 0.82, 0.2, textAlpha)
   end
-  SetHandleVisual(0.06, 0.42, 0)
+  SetHandleVisual(0.04, 0.9)
   handle:SetScript("OnEnter", function()
-    SetHandleVisual(0.42, 0.85, 1)
+    SetHandleVisual(0.32, 1)
   end)
   handle:SetScript("OnLeave", function()
-    SetHandleVisual(0.06, 0.42, 0)
+    SetHandleVisual(0.04, 0.9)
   end)
   entry.handle = handle
   handle:SetScript("OnMouseDown", function(_, mouseButton)
@@ -1733,7 +1723,7 @@ module.OnLogin = function()
   UpdateAuras()
 end
 
--- Zentrale Befehlsverarbeitung; wird von /chudarc und /cleanhud geteilt.
+-- Zentrale Befehlsverarbeitung für /cleanhud.
 -- Befehle: toggle|preview|size <n>|calib ...|calib reset|reset|options
 function module.HandleCommand(msg)
   local db = GetDB()
@@ -1787,12 +1777,6 @@ function module.HandleCommand(msg)
   else
     print(L("command_help"))
   end
-end
-
--- Slash-Kommando /chudarc (kurz) leitet an die gemeinsame Logik weiter.
-SLASH_CLEANHUDARC1 = "/chudarc"
-SlashCmdList["CLEANHUDARC"] = function(msg)
-  module.HandleCommand(msg)
 end
 
 CleanHud.ArcHud = module

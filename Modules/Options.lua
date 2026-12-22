@@ -156,7 +156,7 @@ local function AddSection(label)
   return row
 end
 
-local function AddCheck(label, key, isCore)
+local function AddCheck(label, key, isCore, onChange)
   local row = LabelRow(label)
   local db = isCore and CoreDB or ArcDB
   local cb = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
@@ -167,6 +167,7 @@ local function AddCheck(label, key, isCore)
     if target then
       target[key] = self:GetChecked() and true or false
       Apply()
+      if onChange then onChange() end
     end
   end)
   local function Refresh()
@@ -282,7 +283,7 @@ local function AddDropdown(label, key, choices)
   return row
 end
 
-local function AddColor(label, key)
+local function AddColor(label, key, enableKey)
   local row = LabelRow(label)
   local swatch = CreateFrame("Button", nil, row)
   swatch:SetSize(42, 18)
@@ -295,13 +296,15 @@ local function AddColor(label, key)
   local function Refresh()
     local db = ArcDB()
     local color = db and db[key]
+    local enabled = db and (not enableKey or db[enableKey] == true)
+    swatch:SetEnabled(enabled == true)
     if color then
-      tex:SetColorTexture(color.r or 1, color.g or 1, color.b or 1, 1)
+      tex:SetColorTexture(color.r or 1, color.g or 1, color.b or 1, enabled and 1 or 0.35)
     end
   end
   swatch:SetScript("OnClick", function()
     local db = ArcDB()
-    if not db or not db[key] then return end
+    if not db or not db[key] or (enableKey and db[enableKey] ~= true) then return end
     local old = db[key]
     local info = {
       r = old.r or 1, g = old.g or 1, b = old.b or 1,
@@ -647,18 +650,13 @@ function module.CreatePanel()
   AddButton(L("reset_positions"), function()
     local db = ArcDB()
     if not db then return end
-    for _, key in ipairs({
-      "playerOffsetY", "playerValuesOffsetY", "playerPortraitOffsetY",
-      "playerHealthValuesOffsetY", "playerPowerValuesOffsetY",
-      "petOffsetY", "petValuesOffsetY", "petPortraitOffsetY",
-      "petHealthValuesOffsetY", "petPowerValuesOffsetY",
-      "targetOffsetY", "targetValuesOffsetY", "targetPortraitOffsetY",
-      "targetHealthValuesOffsetY", "targetPowerValuesOffsetY",
-      "totOffsetY", "totValuesOffsetY", "totPortraitOffsetY",
-      "totHealthValuesOffsetY", "totPowerValuesOffsetY",
-    }) do
+    for key in pairs(POSITION_KEYS) do
       db[key] = 0
     end
+    db.playerOffsetX = -75
+    db.petOffsetX = -175
+    db.targetOffsetX = 75
+    db.totOffsetX = 175
     Apply()
     RefreshAll()
   end, "reset_positions")
@@ -673,10 +671,20 @@ function module.CreatePanel()
 
   currentTab = "colors"
   AddSection(L("section_colors"))
-  AddCheck(L("custom_health_color"), "useHealthColor")
-  AddColor(L("choose_health_color"), "healthColor")
-  AddCheck(L("custom_power_color"), "usePowerColor")
-  AddColor(L("choose_power_color"), "powerColor")
+  local healthColorRow
+  AddCheck(L("custom_health_color"), "useHealthColor", false, function() healthColorRow.Refresh() end)
+  local healthColorHint = NewRow(38)
+  local healthColorHintText = NewLabel(healthColorHint, L("health_color_hint"), "GameFontHighlightSmall")
+  healthColorHintText:SetPoint("LEFT", healthColorHint, "LEFT", 5, 0)
+  healthColorHintText:SetPoint("RIGHT", healthColorHint, "RIGHT", -5, 0)
+  healthColorHintText:SetJustifyH("LEFT")
+  healthColorHintText:SetJustifyV("MIDDLE")
+  healthColorHintText:SetWordWrap(true)
+  healthColorHintText:SetTextColor(0.78, 0.78, 0.78)
+  healthColorRow = AddColor(L("choose_health_color"), "healthColor", "useHealthColor")
+  local powerColorRow
+  AddCheck(L("custom_power_color"), "usePowerColor", false, function() powerColorRow.Refresh() end)
+  powerColorRow = AddColor(L("choose_power_color"), "powerColor", "usePowerColor")
 
   currentTab = "values"
   AddSection(L("section_numbers"))

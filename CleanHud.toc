@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: CleanHud
-## Notes: Replaces parts of the default HUD with configurable arc elements.
-## Notes-deDE: Ersetzt Teile des Standard-HUDs durch konfigurierbare Bogenelemente.
-## Version: 1.1.0
+## Notes: Customizable health and resource HUD with bars, spheres, and arcs.
+## Notes-deDE: Anpassbare Lebens- und Ressourcenanzeige mit Balken, Kugeln und Bögen.
+## Version: 1.2.0
 ## IconTexture: Interface\AddOns\CleanHud\media\cleanhud_logo_2
 ## SavedVariables: CleanHudDB
 

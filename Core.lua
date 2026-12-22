@@ -68,10 +68,9 @@ end
 eventFrame:SetScript("OnEvent", OnEvent)
 eventFrame:RegisterEvent("ADDON_LOADED")
 
--- Slash-Kommandos: /cleanhud (Alias /chud) ist der Haupteinstieg und leitet
--- an die gemeinsame Befehlslogik des ArcHud-Moduls weiter (CleanHud.ArcHud).
+-- Slash-Kommando /cleanhud leitet an die gemeinsame Befehlslogik
+-- des HUD-Moduls weiter (CleanHud.ArcHud).
 SLASH_CLEANHUD1 = "/cleanhud"
-SLASH_CLEANHUD2 = "/chud"
 SlashCmdList["CLEANHUD"] = function(msg)
   msg = msg or ""
   if strtrim(msg) == "" then
