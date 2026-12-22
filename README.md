@@ -1,4 +1,4 @@
-# CleanHud 1.1.0
+# CleanHud 1.2.0
 
 CleanHud bündelt Lebens- und Ressourcenanzeigen für Spieler, Begleiter und Ziele in einer frei anpassbaren HUD-Anordnung. Die Anzeigen lassen sich als Balken, geteilte Kugeln oder Bögen darstellen. Gruppen, Portraits sowie Lebens- und Ressourcenwerte können getrennt positioniert werden; Größe, Skalierung, Farben und Sichtbarkeit sind je Einheit einstellbar. CleanHud kann außerdem zugehörige Blizzard-Unitframes ausblenden.
 
