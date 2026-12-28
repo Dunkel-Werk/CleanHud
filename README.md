@@ -1,54 +1,74 @@
-# CleanHud 1.2.1
+# CleanHud 1.3.0
 
-CleanHud bündelt Lebens- und Ressourcenanzeigen für Spieler, Begleiter und Ziele in einer frei anpassbaren HUD-Anordnung. Die Anzeigen lassen sich als Balken, geteilte Kugeln oder Bögen darstellen. Gruppen, Portraits sowie Lebens- und Ressourcenwerte können getrennt positioniert werden; Größe, Skalierung, Farben und Sichtbarkeit sind je Einheit einstellbar. CleanHud kann außerdem zugehörige Blizzard-Unitframes ausblenden.
+Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanzeigen für Spieler, Begleiter, Ziel und Ziel des Ziels als Balken, geteilte Kugeln oder Bögen.
 
 ## Funktionen
 
-- Drei Darstellungsformen: **Balken**, **Kugel** und **Bogen**; Balken ist die Standardform. Bei Kugeln teilen sich Leben und Ressource eine Kugel.
-- Balken und Kugeln zeigen wie die Bögen kleine Skalenmarkierungen bei 25, 50 und 75 Prozent.
-- Die Grundgröße lässt sich von 100 bis 500 Pixel einstellen (Standard: 250); die Skalierung reicht von 1 bis 5 (Standard: 1). Bestehende Werte werden beim Update an diese Bereiche angepasst.
-- Einstellbare Größe, Skalierung, Position und Deckkraft. Eigene Lebens- und Ressourcenfarben lassen sich nach Aktivierung der jeweiligen Option bearbeiten. Eine eigene Lebensfarbe deaktiviert die automatische Rotfärbung bei niedrigem Lebensstand.
-- HUD-Gruppen, Werte und Portrait-Gruppen lassen sich im Bearbeitungsmodus getrennt verschieben; X- und Y-Positionen sind je Einheit einstellbar. Die Positionseinstellungen sind nach Spieler, Begleiter, Ziel und Ziel des Ziels gruppiert. Portrait, Stufe, der jeweilige Menüknopf und Aura-Reihen bewegen sich gemeinsam.
-- Werte als Zahl, Prozentwert oder beides; Anzeigeoptionen sind je Einheit und Wert konfigurierbar.
-- Lebens- und Ressourcenwerte können je Einheit separat verschoben werden; im Bearbeitungsmodus gibt es dafür eigene Ziehgriffe und in den Positionseinstellungen getrennte X-/Y-Versätze.
-- Die Standard-X-Positionen sind Spieler −75, Begleiter −175, Ziel 75 und Ziel des Ziels 175; alle anderen Positionsversätze sind 0. **Zurücksetzen** stellt genau diese Positionen wieder her.
-- Balken, Kugeln und Bögen verwenden für jede Einheit denselben Gruppenmittelpunkt; die Form verändert nicht mehr den horizontalen Anker.
-- Portraits und Stufen lassen sich für Spieler, Begleiter, Ziel und Ziel des Ziels einzeln steuern. Seltene und Elite-Gegner erhalten passend eingefärbte Portraitrahmen.
-- Ein Klick auf das Begleiter- oder Ziel-des-Ziels-Portrait visiert die jeweilige Einheit an.
-- Der Bedrohungswert des Ziels wird als ganzzahliger Prozentwert am Ziel-Portrait angezeigt, sobald ein angreifbares Ziel gewaehlt ist; ohne Bedrohung betraegt der Wert 0 %. Die Anzeige kann im Bearbeitungsmodus separat verschoben und ueber X-/Y-Positionen angepasst werden.
-- Ein **+** unter dem Spieler-, Begleiter- oder Ziel-Portrait öffnet das Einheiten-Kontextmenü. Ist eines dieser Portraits ausgeblendet, bleibt der Knopf an dessen Position verfügbar. Beim Ziel des Ziels gibt es keinen Menüknopf.
-- Buffs und Debuffs am Ziel sowie Debuffs am Spieler werden mit den nativen Aura-Containern des Clients angezeigt. Bei Debuffs über dem Zielportrait zeigt der Client die verbleibende Restzeit zentriert mit Einheit an: Sekunden werden bis 99 aufgerundet und mit `s` dargestellt; ab 100 Sekunden erscheinen aufgerundete Minuten mit `m`. Diese Anzeige setzt voraus, dass die Client-Version `AuraButton:SetDurationText` unterstützt.
-- Die Blizzard-Debuffanzeige des Spielers wird standardmäßig ausgeblendet. In den Optionen lässt sie sich unabhängig von den Standard-Spieler- und Zielfenstern wieder einschalten.
-- Eine Vorschau für eingehende direkte Heilungen wird hinter dem aktuellen Lebenswert dargestellt. Je nach Client-Version können Heilung über Zeit und kanalisierte Heilung fehlen.
-- Chat und Questtracker haben getrennte Optionen zum automatischen Ausblenden nach fünf Sekunden ohne Mauszeigerkontakt. Der Chat wird beim Öffnen des Eingabefelds sowie bei eingehenden Flüster- und Gruppen-Nachrichten wieder eingeblendet. Das Ausblenden des Questtrackers ist im Forever-Client derzeit noch nicht zuverlässig und kann je nach Client-Verhalten ausbleiben.
-- Das Einstellungsfenster bietet deutsch- und englischsprachige Texte und Hilfetexte. Die Einstellungen sind in Tabs angeordnet; Positionen haben zusätzliche Tabs für die vier Einheiten.
-- Im Tab „Position“ setzt **Zurücksetzen** alle Versätze zurück: Spieler X −75, Begleiter X −175, Ziel X 75 und Ziel des Ziels X 175; alle übrigen Positionswerte werden auf 0 gesetzt.
-- Die Minimap-Schaltfläche mit dem CleanHud-Logo öffnet die Einstellungen.
+### Anzeige
 
-## Bedienung
+- Drei Formen: **Balken** (Standard), **Kugel** (Leben links, Ressource rechts) und **Bogen**. Alle nutzen denselben Gruppenmittelpunkt je Einheit.
+- Skalenmarkierungen bei 25, 50 und 75 %. Bei Bögen passen sie nur zur Standardkalibrierung.
+- Werte je Einheit als Zahl, Prozent, beides oder ausgeblendet.
+- Eingehende direkte Heilung erscheint blass hinter dem Lebenswert. Je nach Client-Version fehlen Heilung über Zeit und kanalisierte Heilung.
+- Der Kugelglanz folgt der Serverzeit: 6 bis 18 Uhr als Sonne, nachts schwächer und bläulich als Mond. Der Himmel der Spielwelt ist für Addons nicht auslesbar; Abweichungen sind möglich.
 
-Öffne die Einstellungen über `/cleanhud options` oder die Minimap-Schaltfläche. Im Bearbeitungsmodus kannst du HUD-Gruppen, Werte und Portraitgruppen mit den eingeblendeten Griffen verschieben.
+### Portraits, Auren und Bedrohung
 
-Weitere Befehle:
+- Portrait und Stufe sind je Einheit abschaltbar. Seltene und Elite-Gegner erhalten einen eingefärbten Rahmen mit Lorbeerkranz.
+- Ein Klick auf das Portrait von Begleiter oder Ziel des Ziels visiert die Einheit an.
+- **+** unter dem Portrait von Spieler, Begleiter und Ziel öffnet das Kontextmenü, auch bei ausgeblendetem Portrait.
+- Auren: Buffs und Debuffs am Ziel, Debuffs am Spieler. Ziel-Debuffs zeigen die Restzeit in Sekunden (`s`), ab 100 Sekunden in Minuten (`m`), sofern der Client `AuraButton:SetDurationText` unterstützt.
+- Bedrohung in Prozent am Ziel-Portrait, sobald ein angreifbares Ziel gewählt ist.
 
-- `/cleanhud toggle` – HUD ein- oder ausschalten
-- `/cleanhud preview` – Vorschauwerte anzeigen
-- `/cleanhud size <n>` – HUD-Größe ändern
-- `/cleanhud reset` – HUD-Positionen auf die Standardwerte zurücksetzen
-- `/cleanhud calib left|right start|finish|reverse <wert>` – Bogenkalibrierung ändern
+### Einstellungen
+
+- Global: Größe 100 bis 500 (Standard 250), Skalierung 1 bis 5 (Standard 1), Farben und Deckkraft (im Kampf, mit Ziel, in Ruhe).
+- Eine eigene Lebensfarbe schaltet die Rotfärbung bei niedrigem Leben ab.
+- Positionen je Einheit: Gruppe, Lebenswert, Ressourcenwert, Portrait und die Bedrohung des Ziels, per X/Y-Wert oder mit Ziehgriffen bei geöffnetem Einstellungsfenster. Stufe, Menüknopf und Auren folgen dem Portrait.
+- **Zurücksetzen** im Tab „Position“: X-Werte Spieler −75, Begleiter −175, Ziel 75, Ziel des Ziels 175; alle übrigen Versätze 0.
+- Im Tab „Position“ zeigt das HUD durchgehend feste Vorschauwerte, **auch im Kampf**. Ohne passende Einheit dient das Spielerportrait als Platzhalter; ausgeblendete Elemente bleiben ausgeblendet.
+- Oberfläche auf Deutsch und Englisch.
+
+### Blizzard-Oberfläche
+
+- Spieler- und Zielfenster (Standard: sichtbar) sowie die Debuffanzeige des Spielers (Standard: ausgeblendet) sind getrennt ausblendbar, solange das HUD eingeschaltet ist.
+- Chat und Questtracker blenden nach fünf Sekunden ohne Mauskontakt aus (Standard: an, getrennt abschaltbar). Der Chat erscheint beim Schreiben sowie bei Flüster- und Gruppennachrichten wieder.
+
+## Befehle
+
+Die Einstellungen öffnen sich auch über die Minimap-Schaltfläche.
+
+- `/cleanhud options` – Einstellungen öffnen oder schließen
+- `/cleanhud toggle` – HUD ein- oder ausschalten; beim Ausschalten erscheinen ausgeblendete Blizzard-Fenster wieder, das Spielerfenster im Kampf erst nach Kampfende
+- `/cleanhud preview` – Vorschauwerte anzeigen, bis das HUD die nächsten echten Werte erhält
+- `/cleanhud size <n>` – Größe ändern (100 bis 500)
+- `/cleanhud reset` – alle HUD-Einstellungen einschließlich Kalibrierung zurücksetzen; die Optionen zur Blizzard-Oberfläche bleiben erhalten
+- `/cleanhud calib left|right start|finish|reverse <wert>` – Bogenkalibrierung ändern; `start` und `finish` von 0 bis 1, `reverse` mit `true` oder `false`
 - `/cleanhud calib reset` – Bogenkalibrierung zurücksetzen
 
-## Projektstruktur
+## Bekannte Einschränkungen
 
-- `CleanHud.toc` enthält Metadaten, gespeicherte Variablen und die Ladefolge.
-- `Core.lua` richtet den Addon-Namespace ein, initialisiert gespeicherte Einstellungen und registriert Befehle.
-- `Modules/Localization.lua` enthält die deutschen und englischen UI-Texte.
-- `Modules/ArcHud.lua` verwaltet HUD-Formen, Werte, Portraits, Auren, Positionen und Klickaktionen.
-- `Modules/Visibility.lua` verwaltet das Ausblenden der Standard-Unitframes sowie Chat- und Questtracker-Optionen.
-- `Modules/Options.lua` erstellt das Einstellungsfenster.
-- `Modules/MinimapButton.lua` erstellt die Minimap-Schaltfläche.
-- `media/` enthält Logos und HUD-Texturen.
+- Das Ausblenden des Questtrackers ist im Forever-Client nicht zuverlässig.
+- Klickflächen und Menüknöpfe lassen sich im Kampf nicht ändern; Änderungen greifen nach Kampfende.
+- Das Zielfenster wird nur über die Deckkraft ausgeblendet, damit die Option auch im Kampf wirkt.
 
-## Hinweise zur Laufzeit
+## Fehlersuche
 
-CleanHud verwendet die Interface-Kennung `16001`. Geschützte Aktionen werden entsprechend den Einschränkungen des Clients behandelt. Das Standard-Zielfenster wird bei aktivierter Option über seine Deckkraft ausgeblendet, damit die Einstellung auch im Kampf greift. Aura-Anzeigen verwenden die nativen `AuraContainer`; geschützte Aura-Daten werden nicht in Lua ausgelesen. Gesundheits- und Vorhersagewerte werden an geeignete Anzeige-APIs weitergereicht. Die Darstellung und das Verhalten sollten im WoW-Forever-Client geprüft werden.
+- Debug-Modus im Tab „Erweitert“: meldet unter anderem geladene SVG- und PNG-Dateien im Chat. **Debug-Ausgabe kopieren** öffnet bis zu 500 Meldungen zum Kopieren mit **Strg+C**.
+- Schlägt eine SVG-Datei fehl, folgen bis zu drei weitere Versuche; danach bleibt das Element leer.
+- Neue Dateien in `media/` erkennt der Client eventuell erst nach einem Neustart.
+
+## Grafiken bearbeiten
+
+- HUD-Elemente sind SVG-Dateien, Logos und Minimap-Hintergrund PNG-Dateien. PNG braucht Zweierpotenz-Maße und im Pfad die Endung `.png`.
+- Rahmen und Markierungen der Kugeln und Bögen, Glanz und Lorbeerkranz nutzen `VectorGraphics` (Bildschirmauflösung), ersatzweise normale SVG-Texturen. `VectorGraphics` kann nicht radial füllen; der Rahmen verdeckt deshalb die gröberen Kanten der Füllung.
+- Der SVG-Parser des Clients unterstützt nur einen Teil von SVG 1.1:
+  - Kein Pfadbefehl `A`; Rundungen als Bézierkurven (`C`) anlegen.
+  - Kein `<use>`, `<defs>` und `<style>`.
+  - `width` und `height` müssen der `viewBox` entsprechen, sonst erscheint nur ein Ausschnitt.
+  - Schwache `fill-opacity`-Werte wirken deutlich kräftiger als im Browser.
+- Eine Erfolgsmeldung im Debug-Modus bestätigt nur den Ladeaufruf, nicht die Darstellung.
+
+## Lizenzhinweise
+
+`THIRD_PARTY_LICENSES.txt` gehört zum Addon und muss mit ausgeliefert werden.

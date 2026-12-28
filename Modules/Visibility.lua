@@ -28,6 +28,14 @@ local chatActivationHooksInstalled = false
 local FADE_DELAY = 5
 local FADE_DURATION = 1.5
 
+-- Standardfenster nur ausblenden, solange das HUD sie ersetzt.
+local function ShouldHide(option)
+  if not CleanHudDB or CleanHudDB[option] ~= true then
+    return false
+  end
+  return not CleanHudDB.arcs or CleanHudDB.arcs.enabled ~= false
+end
+
 local function SetFrameAlpha(frame, alpha)
   if frame and frame.SetAlpha then
     pcall(frame.SetAlpha, frame, alpha)
@@ -297,7 +305,7 @@ local function HookTargetFrame()
 
   targetFrameHooked = targetFrame
   targetFrame:HookScript("OnShow", function(frame)
-    if not CleanHudDB or CleanHudDB.hideTargetFrame ~= true then
+    if not ShouldHide("hideTargetFrame") then
       return
     end
     -- Das geschuetzte Zielfenster laesst sich im Kampf nicht zuverlaessig
@@ -318,14 +326,14 @@ local function HookDebuffFrame()
 
   debuffFrameHooked = debuffFrame
   debuffFrame:HookScript("OnShow", function(frame)
-    if CleanHudDB and CleanHudDB.hideDebuffFrame == true then
+    if ShouldHide("hideDebuffFrame") then
       frame:SetAlpha(0)
     end
   end)
 end
 
 local function ApplyTargetFrameVisibility()
-  if not CleanHudDB or CleanHudDB.hideTargetFrame ~= true then
+  if not ShouldHide("hideTargetFrame") then
     return
   end
   HookTargetFrame()
@@ -347,7 +355,7 @@ function module.Apply()
     if entry.alpha then
       local f = _G[entry.frame]
       if f and f.SetAlpha then
-        f:SetAlpha(CleanHudDB[entry.option] == true and 0 or 1)
+        f:SetAlpha(ShouldHide(entry.option) and 0 or 1)
       end
     end
   end
@@ -359,9 +367,9 @@ function module.Apply()
   for _, entry in ipairs(FRAME_OPTIONS) do
     local f = _G[entry.frame]
     if f and entry.alpha and f.SetAlpha then
-      f:SetAlpha(CleanHudDB[entry.option] == true and 0 or 1)
+      f:SetAlpha(ShouldHide(entry.option) and 0 or 1)
     elseif f and f.Show and f.Hide then
-      if CleanHudDB[entry.option] == true then
+      if ShouldHide(entry.option) then
         f:Hide()
       else
         f:Show()

@@ -1,25 +1,59 @@
 -- CleanHud: ArcHud-Modul.
--- Portiert aus CrescentHUD (MIT-Lizenz, Autor Nico) und in das CleanHud-Modul-System
--- uebertragen. Zeigt Lebens- und Kraftboegen um die Einheiten: Spieler links,
--- Ziel rechts, Ziel des Ziels daneben und Begleiterboegen innen.
+-- Zeigt Lebens- und Ressourcenanzeigen der Einheiten als Balken, Kugeln oder Boegen:
+-- Spieler und Begleiter links, Ziel und Ziel des Ziels rechts.
+-- Lizenzhinweise: THIRD_PARTY_LICENSES.txt.
 --
 -- Hinweise zur Laufzeit:
 -- - Lebens- und Ressourcendaten koennen geschuetzt sein: Werte werden nie
 --   arithmetisch verarbeitet, sondern direkt an StatusBar:SetValue/SetMinMaxValues,
 --   an Kurven (Curves) und an FontString:SetFormattedText
 --   weitergegeben.
--- - Bogenfuellung: StatusBar im Radialmodus mit Kalibrierung pro Seite.
+-- - Bogenfuellung: SVG-Texturen mit Radialfuellung und Kalibrierung pro Seite.
 --   Feather bleibt auf 0, da ein positiver Wert sichtbare Luecken an den
 --   Bogenenden erzeugt.
 -- - Kalibrierung live justierbar: /cleanhud calib left|right start|finish|reverse <wert>.
--- - Texturen liegen in CleanHud\media (aus CrescentHUD uebernommen).
+-- - Texturen liegen in CleanHud\media; alle HUD-Elemente sind SVG-Dateien.
 -- - Ziel des Ziels: kleines Bogenpaar (55 %) und Mini-Portrait rechts neben den Zielboegen.
 
 local module = {}
 local L = CleanHud.L
+CleanHud.DebugMessages = CleanHud.DebugMessages or {}
 
-local MEDIA = "Interface\\AddOns\\CleanHud\\media\\"
-local PORTRAIT_RING_SVG = "Interface/AddOns/CleanHud/media/portrait_ring.svg"
+local function StoreFallbackDebugMessage(message)
+  CleanHud.DebugMessages[#CleanHud.DebugMessages + 1] = message
+  if #CleanHud.DebugMessages > 500 then
+    table.remove(CleanHud.DebugMessages, 1)
+  end
+  print(message)
+end
+
+if not CleanHud.Debug then
+  function CleanHud.Debug(messageKey)
+    if not CleanHudDB or CleanHudDB.debugMode ~= true then
+      return
+    end
+    StoreFallbackDebugMessage(L("debug_prefix") .. L(messageKey))
+  end
+end
+
+if not CleanHud.DebugAsset then
+  function CleanHud.DebugAsset(assetType, path, succeeded)
+    if not CleanHudDB or CleanHudDB.debugMode ~= true then
+      return
+    end
+    local messageKey = succeeded and "debug_asset_loaded" or "debug_asset_failed"
+    StoreFallbackDebugMessage(string.format(L(messageKey), assetType, path))
+  end
+end
+
+if not CleanHud.GetDebugLog then
+  function CleanHud.GetDebugLog()
+    return table.concat(CleanHud.DebugMessages, "\n")
+  end
+end
+
+local SVG_MEDIA = "Interface/AddOns/CleanHud/media/"
+local PORTRAIT_RING_SVG = SVG_MEDIA .. "portrait_ring.svg"
 local TEXTURE_SIZE = 256
 local RING_RADIUS = { outer = 124 / TEXTURE_SIZE, inner = 110 / TEXTURE_SIZE }
 local BAR_WIDTH = 22
@@ -140,7 +174,7 @@ local defaults = {
   textTotPower = "none",
   fillMode = "vertical",
   fillFeather = 0,
-  -- Kalibrierung aus den TGA-Texturen gemessen (Union Track+Fill plus eps):
+  -- Kalibrierung passend zur Geometrie der Bogen-SVGs (Union Track+Fill plus eps):
   -- so fuellt 100 % den Rillenkanal bis in beide Enden. Zu viel Fenstergroesse
   -- ist unkritisch, die Texturtransparenz maskiert den Ueberschuss.
   calibration = {
@@ -160,6 +194,8 @@ local menuButtons = {}
 local clickPending = false
 local petShown = false
 local editMode = false
+-- Dauerhafte Vorschau, solange der Positions-Tab offen ist.
+local previewMode = false
 local dragEntries = {}
 local issecretvalue = issecretvalue or function()
   return false
@@ -256,6 +292,18 @@ local function EnsureDefaults()
   if type(right) == "table" and right.start == 0.91 and right.finish == 0.68 and right.reverse == true then
     right.start, right.finish = 0.9217, 0.6565
   end
+  -- Ungueltige Werte aus frueheren Slash-Befehlen auf den Standard zuruecksetzen.
+  for side, sideDefaults in pairs(defaults.calibration) do
+    for _, key in ipairs({ "start", "finish" }) do
+      local value = cal[side][key]
+      if type(value) ~= "number" or not (value >= 0 and value <= 1) then
+        cal[side][key] = sideDefaults[key]
+      end
+    end
+    if type(cal[side].reverse) ~= "boolean" then
+      cal[side].reverse = sideDefaults.reverse
+    end
+  end
   db.dbVersion = defaults.dbVersion
 end
 
@@ -282,8 +330,7 @@ function module:BuildCurves()
     { 1.00, 0.36, 0.79, 0.43 },
   })
   curves.customHealthColor = ColorCurve({
-    { 0.00, 1.00, 0.00, 0.00 },
-    { 0.25, healthColor.r, healthColor.g, healthColor.b },
+    { 0.00, healthColor.r, healthColor.g, healthColor.b },
     { 1.00, healthColor.r, healthColor.g, healthColor.b },
   }, Enum.LuaCurveType.Step)
   curves.fadeFull = ColorCurve({ { 0, 1, 1, 1, 1 }, { 0.995, 1, 1, 1, idle } }, Enum.LuaCurveType.Step)
@@ -295,7 +342,121 @@ local function Alpha(colorResult)
   return a
 end
 
--- Ein Arc: Track-Textur + StatusBar mit Fill-Textur.
+local SVG_RETRY_DELAYS = { 0.15, 0.5, 1.25 }
+
+local function LoadSVGTexture(texture, path)
+  local svgSetMethod = texture and texture.SetSVG
+  if not svgSetMethod then
+    return false
+  end
+  local ok, success = pcall(svgSetMethod, texture, path)
+  return ok and success == true
+end
+
+local function SetSVGTexture(texture, path, onComplete)
+  if not texture or not texture.SetSVG then
+    CleanHud.DebugAsset("SVG", path, false)
+    if onComplete then onComplete(false) end
+    return false
+  end
+  local generation = (texture.svgLoadGeneration or 0) + 1
+  texture.svgLoadGeneration = generation
+  local retries = 0
+  local succeeded = LoadSVGTexture(texture, path)
+  CleanHud.DebugAsset("SVG", path, succeeded)
+  if succeeded then
+    if onComplete then onComplete(true) end
+    return true
+  end
+
+  local function Retry()
+    if texture.svgLoadGeneration ~= generation then
+      return
+    end
+    local retrySucceeded = LoadSVGTexture(texture, path)
+    CleanHud.DebugAsset("SVG", path, retrySucceeded)
+    if retrySucceeded then
+      if onComplete then onComplete(true) end
+      return
+    end
+    retries = retries + 1
+    local delay = SVG_RETRY_DELAYS[retries]
+    if delay and C_Timer and C_Timer.After then
+      C_Timer.After(delay, Retry)
+    elseif onComplete then
+      onComplete(false)
+    end
+  end
+
+  if C_Timer and C_Timer.After then
+    retries = 1
+    C_Timer.After(SVG_RETRY_DELAYS[retries], Retry)
+  elseif onComplete then
+    onComplete(false)
+  end
+  return succeeded
+end
+
+-- Ausschnittrahmen fuer Balken und Kugeln: die SVG behaelt immer ihre volle Groesse,
+-- sichtbar ist nur der Teil bis zum Fuellstand der StatusBar.
+local function CreateBarClip(statusBar, arc)
+  local clip = CreateFrame("Frame", nil, statusBar)
+  clip:SetClipsChildren(true)
+  clip:EnableMouse(false)
+  clip:Hide()
+  clip.texture = clip:CreateTexture(nil, "ARTWORK")
+  clip.texture:SetAllPoints(arc)
+  statusBar.clip = clip
+end
+
+-- Setzt die SVG-Fuellung einer StatusBar (Balken und Kugeln). Die StatusBar verarbeitet
+-- die (evtl. geschuetzten) Werte selbst; ihre unsichtbare Fuelltextur gibt nur
+-- die Oberkante des Ausschnitts vor, in Lua wird nichts berechnet.
+local function SetStatusBarSVG(statusBar, path)
+  local clip = statusBar.clip
+  statusBar.svgTexture = nil
+  statusBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+  statusBar:SetOrientation("VERTICAL")
+  local fill = statusBar:GetStatusBarTexture()
+  fill:SetAlpha(0)
+  clip:ClearAllPoints()
+  clip:SetPoint("BOTTOMLEFT", statusBar, "BOTTOMLEFT")
+  clip:SetPoint("TOPRIGHT", fill, "TOPRIGHT")
+  SetSVGTexture(clip.texture, path)
+  statusBar.clippedTexture = clip.texture
+  clip:Show()
+end
+
+local function SetStatusBarVertexColor(statusBar, red, green, blue, alpha)
+  local texture = statusBar.svgTexture or statusBar.clippedTexture
+  if not texture then
+    return false
+  end
+  texture:SetVertexColor(red, green, blue, alpha)
+  return true
+end
+
+-- Vektorebene fuer Rahmen, Marken, Glanz und Lorbeerkranz. VectorGraphics zeichnet
+-- direkt in Bildschirmaufloesung, kann aber nicht radial fuellen; deshalb liegt der
+-- Rahmen darin und verdeckt die groeberen Kanten von Hintergrund und Fuellung.
+-- Fehlt die API, dient eine normale Textur als Ersatz.
+local function CreateVectorLayer(parent, subLevel)
+  local layer
+  if parent.CreateVectorGraphics then
+    local ok, result = pcall(parent.CreateVectorGraphics, parent, nil, "OVERLAY", nil, subLevel)
+    if ok and result and result.SetVertexColor then
+      layer = result
+    end
+  end
+  layer = layer or parent:CreateTexture(nil, "OVERLAY", nil, subLevel)
+  layer:Hide()
+  return layer
+end
+
+-- Ein Arc: Bogen-SVGs fuellen radial, Balken- und Kugel-SVGs ueber einen
+-- Ausschnittrahmen.
+-- Der SVG-Parser des Clients kennt den Pfadbefehl "A" (elliptischer Bogen) nicht.
+-- Rundungen in den SVG-Dateien muessen daher aus Bezierkurven ("C") bestehen.
 local function CreateArc(parent, name)
   local arc = CreateFrame("Frame", "CleanHudArc" .. name, parent)
   arc:SetAllPoints()
@@ -312,15 +473,55 @@ local function CreateArc(parent, name)
   bar:SetValue(0)
   prediction:SetFrameLevel(arc:GetFrameLevel() + 1)
   bar:SetFrameLevel(prediction:GetFrameLevel() + 1)
+  CreateBarClip(prediction, arc)
+  CreateBarClip(bar, arc)
+  -- Der aktuelle Wert liegt immer ueber der Heilvorschau.
+  prediction.clip:SetFrameLevel(prediction:GetFrameLevel())
+  bar.clip:SetFrameLevel(bar:GetFrameLevel() + 1)
   arc.track = track
   arc.prediction = prediction
   arc.bar = bar
+  arc.svgPrediction = arc:CreateTexture(nil, "ARTWORK", nil, 1)
+  arc.svgPrediction:SetAllPoints(arc)
+  arc.svgPrediction:Hide()
+  arc.svgBar = arc:CreateTexture(nil, "ARTWORK", nil, 2)
+  arc.svgBar:SetAllPoints(arc)
+  arc.svgBar:Hide()
+  -- Rahmen und Glanz liegen ueber den Fuellungen beider Arcs einer Gruppe.
+  local overlay = CreateFrame("Frame", nil, arc)
+  overlay:SetAllPoints(arc)
+  overlay:EnableMouse(false)
+  overlay:SetFrameLevel(bar.clip:GetFrameLevel() + 1)
+  arc.rim = CreateVectorLayer(overlay, 0)
+  arc.rim:SetAllPoints(arc)
+  arc.gloss = CreateVectorLayer(overlay, 1)
   bar.predictionBar = prediction
   arc.isHealth = false
-  arc.gloss = bar:CreateTexture(nil, "OVERLAY")
-  arc.gloss:SetAllPoints(bar)
-  arc.gloss:Hide()
   return arc
+end
+
+-- Setzt den Kugelglanz auf den Stand von Sonne oder Mond. Der Himmel ist fuer
+-- Addons nicht auslesbar; Grundlage ist die Serverzeit mit Sonnenaufgang um 6
+-- und Sonnenuntergang um 18 Uhr. Beide ziehen von links ueber oben nach rechts.
+local function PlaceGloss(arc)
+  local hour, minute = GetGameTime()
+  local time = (hour or 12) + (minute or 0) / 60
+  local isDay = time >= 6 and time < 18
+  local angle = ((time - (isDay and 6 or 18)) % 24) / 12 * math.pi
+  local height = math.sin(angle)
+  local dimension = arc:GetWidth()
+  arc.gloss:ClearAllPoints()
+  arc.gloss:SetSize(dimension * 0.52, dimension * 0.52)
+  arc.gloss:SetPoint("CENTER", arc, "CENTER",
+    -math.cos(angle) * dimension * 0.24, (0.05 + height * 0.19) * dimension)
+  if isDay then
+    -- Morgens und abends orange, mittags fast weiss.
+    arc.gloss:SetVertexColor(1, 0.72 + 0.25 * height, 0.42 + 0.48 * height)
+  else
+    arc.gloss:SetVertexColor(0.74, 0.84, 1)
+  end
+  -- Am Horizont ausblenden, damit der Wechsel zwischen Sonne und Mond nicht springt.
+  arc.gloss:SetAlpha(math.min(1, height / 0.25) * (isDay and 1 or 0.65))
 end
 
 -- Legt einen Arc auf Seite/Ring und verschiebt ihn horizontal um x (px).
@@ -329,31 +530,52 @@ local function PlaceArc(arc, side, ring, x, size)
   if mode == "linear" then mode = "vertical" end -- alter Speicherstand
   arc.side, arc.ring = side, ring
   if mode == "sphere" or mode == "vertical" then
-    local textureName = mode == "vertical" and "bar" or mode
-    arc.track:SetTexture(MEDIA .. "shape_track_" .. textureName .. "_final")
+    arc.prediction:Show()
+    arc.bar:Show()
+    arc.svgPrediction:Hide()
+    arc.svgBar:Hide()
+    arc.rim:Hide()
     if mode == "sphere" then
+      -- Beide Haelften teilen sich Hintergrund und Rahmen (Leben) sowie Glanz (Ressource).
       local half = arc.isHealth and "left" or "right"
-      if arc.isHealth then arc.track:Show() else arc.track:Hide() end
-      arc.prediction:SetStatusBarTexture(MEDIA .. "shape_fill_sphere_" .. half)
-      arc.bar:SetStatusBarTexture(MEDIA .. "shape_fill_sphere_" .. half)
+      SetStatusBarSVG(arc.prediction, SVG_MEDIA .. "orb_fill_" .. half .. ".svg")
+      SetStatusBarSVG(arc.bar, SVG_MEDIA .. "orb_fill_" .. half .. ".svg")
+      arc.track:SetShown(arc.isHealth)
       if arc.isHealth then
+        SetSVGTexture(arc.track, SVG_MEDIA .. "orb_track.svg")
+        SetSVGTexture(arc.rim, SVG_MEDIA .. "orb_rim.svg")
+        arc.rim:Show()
         arc.gloss:Hide()
       else
-        arc.gloss:SetTexture(MEDIA .. "shape_gloss_sphere")
+        SetSVGTexture(arc.gloss, SVG_MEDIA .. "orb_gloss.svg")
         arc.gloss:Show()
       end
     else
       arc.track:Show()
-      arc.prediction:SetStatusBarTexture(MEDIA .. "shape_fill_bar_round")
-      arc.bar:SetStatusBarTexture(MEDIA .. "shape_fill_bar_round")
+      SetSVGTexture(arc.track, SVG_MEDIA .. "bar_track.svg")
+      SetStatusBarSVG(arc.prediction, SVG_MEDIA .. "bar_fill.svg")
+      SetStatusBarSVG(arc.bar, SVG_MEDIA .. "bar_fill.svg")
       arc.gloss:Hide()
     end
   else
     arc.track:Show()
     arc.track:SetAllPoints(arc)
-    arc.track:SetTexture(MEDIA .. "arc_track_" .. side .. "_" .. ring)
-    arc.prediction:SetStatusBarTexture(MEDIA .. "arc_fill_" .. side .. "_" .. ring)
-    arc.bar:SetStatusBarTexture(MEDIA .. "arc_fill_" .. side .. "_" .. ring)
+    local suffix = side .. "_" .. ring .. ".svg"
+    SetSVGTexture(arc.track, SVG_MEDIA .. "arc_track_" .. suffix)
+    SetSVGTexture(arc.svgPrediction, SVG_MEDIA .. "arc_fill_" .. suffix)
+    SetSVGTexture(arc.svgBar, SVG_MEDIA .. "arc_fill_" .. suffix)
+    SetSVGTexture(arc.rim, SVG_MEDIA .. "arc_rim_" .. suffix)
+    arc.svgPrediction:SetRadialProgressBarPercent(0)
+    arc.svgBar:SetRadialProgressBarPercent(0)
+    arc.prediction.svgTexture = arc.svgPrediction
+    arc.bar.svgTexture = arc.svgBar
+    arc.prediction.clippedTexture = nil
+    arc.bar.clippedTexture = nil
+    arc.prediction:Hide()
+    arc.bar:Hide()
+    arc.svgPrediction:Show()
+    arc.svgBar:Show()
+    arc.rim:Show()
     arc.gloss:Hide()
   end
   arc:ClearAllPoints()
@@ -376,6 +598,7 @@ local function PlaceArc(arc, side, ring, x, size)
     arc.track:SetAllPoints(arc)
     arc.x = centerX
     arc:SetPoint("CENTER", arc:GetParent(), "CENTER", centerX, 0)
+    if not arc.isHealth then PlaceGloss(arc) end
   else
     arc:SetSize(size, size)
     arc.x = x
@@ -405,19 +628,16 @@ end
 function module.ApplyBarFill(bar, side)
   local db = GetDB()
   local function Apply(barToApply)
-    local texture = barToApply:GetStatusBarTexture()
     local mode = db.fillMode == "linear" and "vertical" or db.fillMode
-    local radial = mode == "radial" and Enum.StatusBarRenderMode and barToApply.SetRenderMode
-    if radial then
-      barToApply:SetRenderMode(Enum.StatusBarRenderMode.Radial)
-      if texture then
-        local cal = db.calibration[side]
-        texture:SetRadialProgressBarStartOffset(cal.start)
-        texture:SetRadialProgressBarEndOffset(cal.finish)
-        texture:SetRadialProgressBarReverse(cal.reverse)
-        texture:SetRadialProgressBarFeather(db.fillFeather)
-      end
+    local radialTexture = mode == "radial" and barToApply.svgTexture
+    if radialTexture then
+      local cal = db.calibration[side]
+      radialTexture:SetRadialProgressBarStartOffset(cal.start)
+      radialTexture:SetRadialProgressBarEndOffset(cal.finish)
+      radialTexture:SetRadialProgressBarReverse(cal.reverse)
+      radialTexture:SetRadialProgressBarFeather(db.fillFeather)
     else
+      local texture = barToApply:GetStatusBarTexture()
       if barToApply.SetRenderMode and Enum.StatusBarRenderMode then
         barToApply:SetRenderMode(Enum.StatusBarRenderMode.Linear)
       end
@@ -566,23 +786,14 @@ local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferL
 end
 
 local function LoadPortraitRing(ring)
-  local svgSetMethod = ring.SetSVG
-  local statusKey
-  if svgSetMethod then
-    local ok, success = pcall(svgSetMethod, ring, PORTRAIT_RING_SVG)
-    if ok and success == true then
-      statusKey = "portrait_ring_svg_file_loaded"
-    else
-      statusKey = "portrait_ring_svg_file_failed"
+  SetSVGTexture(ring, PORTRAIT_RING_SVG, function(succeeded)
+    if ringSVGStatusReported then
+      return
     end
-  else
-    statusKey = "portrait_ring_svg_api_missing"
-  end
-
-  if not ringSVGStatusReported then
     ringSVGStatusReported = true
-    print(L(statusKey))
-  end
+    local statusKey = succeeded and "portrait_ring_svg_file_loaded" or "portrait_ring_svg_file_failed"
+    CleanHud.Debug(statusKey)
+  end)
 end
 
 -- Rundes Portrait mit Rahmen und Stufenanzeige; die Groesse ist frei waehlbar.
@@ -594,13 +805,19 @@ local function CreatePortrait(parent, prefix, holderSize)
   portrait:SetPoint("CENTER")
   portrait:SetSize(holderSize - 6, holderSize - 6)
   local ring = holder:CreateTexture(nil, "OVERLAY")
-  ring:SetAllPoints(portrait)
+  -- Der Ring umschliesst das Portrait: innerer SVG-Radius 475 von 512.
+  -- 1 % Ueberlappung verdeckt die Portraitkante und vermeidet einen Spalt.
+  local ringSize = (holderSize - 6) * 512 / 475 * 0.99
+  ring:SetPoint("CENTER", portrait, "CENTER")
+  ring:SetSize(ringSize, ringSize)
   LoadPortraitRing(ring)
-  local laurel = holder:CreateTexture(nil, "OVERLAY", nil, 7)
-  laurel:SetPoint("CENTER")
-  laurel:SetSize(holderSize * 1.5, holderSize * 1.5)
-  laurel:SetTexture(MEDIA .. "portrait_laurel")
-  laurel:Hide()
+  local laurel = CreateVectorLayer(holder, 7)
+  -- Der Zweig (Radius 368 von 1024) liegt auf der Ringmitte (Radius 490 von
+  -- 1024); die inneren Blaetter ragen dadurch ueber das Portrait.
+  local laurelSize = ringSize * 490 / 368
+  laurel:SetPoint("CENTER", ring, "CENTER")
+  laurel:SetSize(laurelSize, laurelSize)
+  SetSVGTexture(laurel, SVG_MEDIA .. "portrait_laurel.svg")
   local level = holder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   level:SetSize(holderSize, 14)
   level:SetJustifyH("CENTER")
@@ -658,6 +875,13 @@ end
 local function UpdateTargetThreat()
   local text = portraits.target and portraits.target.threat
   if not text then return end
+  if previewMode then
+    -- Fester Wert, damit die Anzeige auch ohne Ziel positionierbar ist.
+    text:SetFormattedText("%d %%", 50)
+    text:SetTextColor(0.5, 0.5, 0)
+    text:SetShown(GetDB().showTarget)
+    return
+  end
   local ok, isTanking, situation, scaledPercentage, rawPercentage =
     pcall(UnitDetailedThreatSituation, "player", "target")
   rawPercentage = rawPercentage or scaledPercentage
@@ -977,36 +1201,53 @@ local function WriteText(fontString, mode, value, percent)
   end
 end
 
+-- Einheiten ohne Ressource (z. B. viele NPCs) zeigen keinen Ressourcenbogen.
+local function HasPower(token)
+  return token ~= nil and token ~= "NONE" and token ~= ""
+end
+
 -- Fuellt die beiden Boegen einer Seite mit Einheitsdaten und liefert den Ressourcentoken.
 local function Fill(group, unit)
   local db = GetDB()
   local smooth = Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.ExponentialEaseOut or 1
   local health = group.health.bar
-  local maxHealth = UnitHealthMax(unit)
-  health:SetMinMaxValues(0, maxHealth, smooth)
-  health:SetValue(UnitHealth(unit, false), smooth)
-  local prediction = group.health.prediction
-  prediction:SetMinMaxValues(0, maxHealth, smooth)
-  prediction:SetValue(UnitHealth(unit, true), smooth)
   local healthColor = db.useHealthColor
     and UnitHealthPercent(unit, false, curves.customHealthColor)
     or UnitHealthPercent(unit, false, curves.healthColor)
   local healthR, healthG, healthB, healthA = healthColor:GetRGBA()
-  health:SetStatusBarColor(healthR, healthG, healthB, healthA)
-  prediction:SetStatusBarColor(healthR, healthG, healthB, 0.42)
+  SetStatusBarVertexColor(health, healthR, healthG, healthB, healthA)
+  local prediction = group.health.prediction
+  SetStatusBarVertexColor(prediction, healthR, healthG, healthB, 0.42)
   group.healthText:SetTextColor(healthR, healthG, healthB, healthA)
+  if health.svgTexture then
+    health.svgTexture:SetRadialProgressBarPercent(
+      UnitHealthPercent(unit, false, CurveConstants.ZeroToOne))
+  end
+  if prediction.svgTexture then
+    prediction.svgTexture:SetRadialProgressBarPercent(
+      UnitHealthPercent(unit, true, CurveConstants.ZeroToOne))
+  end
+
+  local maxHealth = UnitHealthMax(unit)
+  health:SetMinMaxValues(0, maxHealth, smooth)
+  health:SetValue(UnitHealth(unit, false), smooth)
+  prediction:SetMinMaxValues(0, maxHealth, smooth)
+  prediction:SetValue(UnitHealth(unit, true), smooth)
   local powerType, token = UnitPowerType(unit)
-  -- Einheiten ohne Ressource (z. B. viele NPCs) zeigen keinen Ressourcenbogen.
-  group.power:SetAlpha(token ~= nil and token ~= "NONE" and token ~= "" and 1 or 0)
+  group.power:SetAlpha(HasPower(token) and 1 or 0)
   local color = POWER_COLORS[token] or DEFAULT_POWER_COLOR
   if db.usePowerColor then
     local custom = db.powerColor
     color = { custom.r, custom.g, custom.b }
   end
   local power = group.power.bar
+  SetStatusBarVertexColor(power, color[1], color[2], color[3], 1)
+  if power.svgTexture then
+    power.svgTexture:SetRadialProgressBarPercent(
+      UnitPowerPercent(unit, powerType, false, CurveConstants.ZeroToOne))
+  end
   power:SetMinMaxValues(0, UnitPowerMax(unit, powerType), smooth)
   power:SetValue(UnitPower(unit, powerType), smooth)
-  power:SetStatusBarColor(color[1], color[2], color[3], 1)
   WriteText(group.healthText, db["text" .. group.prefix .. "Health"], function()
     return UnitHealth(unit, false)
   end, function()
@@ -1032,13 +1273,23 @@ local function FillTargetSafe(group, unit)
 
   local health = group.health.bar
   pcall(function()
+    SetStatusBarVertexColor(health, 0.36, 0.79, 0.43, 1)
     health:SetMinMaxValues(0, UnitHealthMax(unit))
     health:SetValue(UnitHealth(unit, false))
-    health:SetStatusBarColor(0.36, 0.79, 0.43, 1)
     group.health:SetAlpha(1)
     group.healthText:SetText("")
     group.power:SetAlpha(0)
     group.powerText:SetText("")
+  end)
+  -- Getrennt absichern, damit ein Fehler hier die Statusleisten nicht betrifft.
+  pcall(function()
+    local prediction = group.health.prediction
+    prediction:SetValue(0)
+    if health.svgTexture then
+      prediction.svgTexture:SetRadialProgressBarPercent(0)
+      health.svgTexture:SetRadialProgressBarPercent(
+        UnitHealthPercent(unit, false, CurveConstants.ZeroToOne))
+    end
   end)
 end
 
@@ -1054,10 +1305,14 @@ end
 local function ApplyFade(group, unit, powerType, token)
   if not GetDB().fadeAtRest or Engaged() then
     group.health:SetAlpha(1)
-    group.power:SetAlpha(1)
+    group.power:SetAlpha(HasPower(token) and 1 or 0)
     return
   end
   group.health:SetAlpha(Alpha(UnitHealthPercent(unit, false, curves.fadeFull)))
+  if not HasPower(token) then
+    group.power:SetAlpha(0)
+    return
+  end
   local fade = EMPTY_AT_REST[token] and curves.fadeEmpty or curves.fadeFull
   group.power:SetAlpha(Alpha(UnitPowerPercent(unit, powerType, false, fade)))
 end
@@ -1088,6 +1343,9 @@ function module:UpdatePlayer()
   local db = GetDB()
   local holder = portraits.player
   UpdatePlayerCombatRing()
+  if previewMode then
+    return
+  end
   holder.level:SetShown(db.showPlayerPortrait and db.showPlayerLevel)
   local group = groups.player
   if UnitIsDeadOrGhost("player") then
@@ -1113,7 +1371,7 @@ function module:UpdatePlayer()
 end
 
 function module:UpdateTarget()
-  if not frame or not frame:IsShown() then
+  if previewMode or not frame or not frame:IsShown() then
     return
   end
   local group = groups.target
@@ -1135,6 +1393,8 @@ function module:UpdateTarget()
   UpdateTargetThreat()
   local holder = portraits.target
   local show = db.showTargetPortrait
+  holder:Show()
+  holder.level:Show()
   holder:SetAlpha(show and 1 or 0)
   holder.level:SetAlpha(show and db.showTargetLevel and 1 or 0)
   if not show then
@@ -1156,7 +1416,7 @@ end
 -- Ziel des Ziels: Mini-Arcs + Mini-Portrait. Auch anzeigen, wenn es Spieler,
 -- Begleiter oder aktuelles Ziel ist; das ist bei NPC-Angriffen oft der Fall.
 function module:UpdateTargetTarget()
-  if not frame or not frame:IsShown() then
+  if previewMode or not frame or not frame:IsShown() then
     return
   end
   local group = groups.tot
@@ -1171,6 +1431,8 @@ function module:UpdateTargetTarget()
   FillTargetSafe(group, "targettarget")
   local holder = portraits.tot
   local holderShow = db.showTargetTargetPortrait
+  holder:Show()
+  holder.level:Show()
   holder:SetAlpha(holderShow and 1 or 0)
   holder.level:SetAlpha(holderShow and db.showTargetTargetLevel and 1 or 0)
   if not holderShow then
@@ -1190,7 +1452,7 @@ function module:UpdateTargetTarget()
 end
 
 function module:UpdatePet()
-  if not frame or not frame:IsShown() then
+  if previewMode or not frame or not frame:IsShown() then
     return
   end
   local db = GetDB()
@@ -1203,6 +1465,7 @@ function module:UpdatePet()
   end
   if show then
     if hasPet then
+      groups.pet:SetAlpha(1)
       local powerType, token = Fill(groups.pet, "pet")
       ApplyFade(groups.pet, "pet", powerType, token)
     else
@@ -1403,14 +1666,31 @@ function module:SetEditMode(enabled)
   end
 end
 
----Situationsdeckkraft des gesamten HUDs (Kampf/Ziel/ausserhalb des Kampfes).
-function module:ApplySituationAlpha()
-  if not frame then
+---Haelt die Vorschauwerte dauerhaft sichtbar oder kehrt zu den echten Werten zurueck.
+---@param enabled boolean true, solange der Positions-Tab sichtbar ist.
+function module:SetPreviewMode(enabled)
+  enabled = enabled == true
+  if previewMode == enabled then
     return
+  end
+  previewMode = enabled
+  if frame then
+    self:Update()
+  end
+end
+
+---Situationsdeckkraft des gesamten HUDs (Kampf/Ziel/ausserhalb des Kampfes).
+---@param inCombat boolean|nil Kampfzustand aus dem Kampf-Event; nil fragt ihn ab.
+function module:ApplySituationAlpha(inCombat)
+  if previewMode or not frame then
+    return
+  end
+  if inCombat == nil then
+    inCombat = InCombatLockdown() or UnitAffectingCombat("player")
   end
   local db = GetDB()
   local alpha = db.alphaRest
-  if InCombatLockdown() or UnitAffectingCombat("player") then
+  if inCombat then
     alpha = db.alphaCombat
   elseif UnitExists("target") then
     alpha = db.alphaTarget
@@ -1419,6 +1699,11 @@ function module:ApplySituationAlpha()
 end
 
 function module:Update()
+  if previewMode then
+    self:Preview()
+    UpdateAuras()
+    return
+  end
   self:ApplySituationAlpha()
   self:UpdatePlayer()
   self:UpdateTarget()
@@ -1445,64 +1730,61 @@ function module:PlaceTexts()
     db.petPowerValuesOffsetX, db.petPowerValuesOffsetY)
 end
 
+-- Portraitmitte relativ zur Bildschirmmitte, in HUD-Skalierung.
+local function PortraitCenter(layout)
+  local db = GetDB()
+  local x, y = PortraitOffset(layout.holder, layout.side, layout.size, layout.xBase, layout.ring)
+  return x + (db[layout.groupXKey] or 0) + (db[layout.portraitXKey] or 0),
+    y + (db[layout.groupYKey] or 0) + (db[layout.portraitYKey] or 0)
+end
+
+-- Secure-Buttons nie am HUD verankern: Portrait, Gruppe und HUD-Rahmen wuerden
+-- dadurch selbst geschuetzt und liessen sich im Kampf nicht mehr ein-/ausblenden.
+-- SetPoint rechnet in der eigenen Skalierung des Buttons; nicht erneut skalieren.
+local function PlaceSecureButton(button, x, y)
+  button:SetScale(GetDB().scale)
+  button:ClearAllPoints()
+  button:SetPoint("CENTER", UIParent, "CENTER", x, y)
+end
+
 -- Verdeckte Secure-Klickflaeche auf dem Portrait; links bleibt Anwaehlen moeglich.
-local function PlacePortraitClick(unit, side, size, ring, ox, oy, portraitOffsetX, portraitOffsetY)
-  local button = clicks[unit]
-  if not button then
+local function PlacePortraitClick(unit)
+  local button, layout = clicks[unit], portraitLayouts[unit]
+  if not button or not layout then
     return
   end
   if InCombatLockdown() then
     clickPending = true
     return
   end
-  local db = GetDB()
-  local portrait = unit == "player" and portraits.player
-    or unit == "pet" and portraits.pet
-    or unit == "target" and portraits.target
-    or portraits.tot
-  local x, y = PortraitOffset(portrait, side, size, 0, ring)
-  button:SetSize(portrait:GetWidth(), portrait:GetHeight())
-  button:SetScale(db.scale)
-  button:ClearAllPoints()
-  button:SetPoint("CENTER", UIParent, "CENTER",
-    ((ox or 0) + x + (portraitOffsetX or 0)) * db.scale,
-    ((oy or 0) + y + (portraitOffsetY or 0)) * db.scale)
+  button:SetSize(layout.holder:GetWidth(), layout.holder:GetHeight())
+  PlaceSecureButton(button, PortraitCenter(layout))
 end
 
 -- Das Plus oeffnet das Einheitenmenue und bleibt vom Portrait-Schalter unabhaengig.
-local function PlaceMenuButton(unit, portraitVisible)
-  local button = menuButtons[unit]
-  if not button then return end
+local function PlaceMenuButton(unit)
+  local button, layout = menuButtons[unit], portraitLayouts[unit]
+  if not button or not layout then
+    return
+  end
   if InCombatLockdown() then
     clickPending = true
     return
   end
-  local portrait = unit == "player" and portraits.player
-    or unit == "pet" and portraits.pet
-    or unit == "target" and portraits.target
-    or portraits.tot
-  button:ClearAllPoints()
-  -- Unter dem Portrait zentrieren; die Stufe wird darunter angeordnet.
-  button:SetScale(GetDB().scale)
-  if portraitVisible then
-    button:SetPoint("CENTER", portrait, "BOTTOM", 0, -7)
-  else
-    button:SetPoint("CENTER", portrait, "CENTER", 0, 0)
+  local x, y = PortraitCenter(layout)
+  if GetDB()[layout.showPortraitKey] then
+    -- Unter dem Portrait zentrieren; die Stufe wird darunter angeordnet.
+    y = y - layout.holder:GetHeight() / 2 - 7
   end
+  PlaceSecureButton(button, x, y)
 end
 
 UpdatePortraitCluster = function(unit)
   local layout = portraitLayouts[unit]
   if not layout then return end
   PlacePortrait(layout.holder, layout.side, layout.size, layout.xBase, layout.ring)
-  if InCombatLockdown() then
-    clickPending = true
-    return
-  end
-  local db = GetDB()
-  PlacePortraitClick(unit, layout.side, layout.size, layout.ring,
-    db[layout.groupXKey], db[layout.groupYKey],
-    db[layout.portraitXKey], db[layout.portraitYKey])
+  PlacePortraitClick(unit)
+  PlaceMenuButton(unit)
 end
 
 -- Vollstaendiges Layout aus der DB: Positionen, Skalierung, Fuellmodi, Portraits und Klickflaechen.
@@ -1583,16 +1865,20 @@ function module:ApplySettings()
   portraitLayouts = {
     player = { holder = portraits.player, side = groups.player.health.side, size = size,
       xBase = 0, ring = groups.player.health.ring, groupXKey = "playerOffsetX", groupYKey = "playerOffsetY",
-      portraitXKey = "playerPortraitOffsetX", portraitYKey = "playerPortraitOffsetY" },
+      portraitXKey = "playerPortraitOffsetX", portraitYKey = "playerPortraitOffsetY",
+      showPortraitKey = "showPlayerPortrait" },
     pet = { holder = portraits.pet, side = petSide, size = petSize,
       xBase = petX, ring = groups.pet.health.ring, groupXKey = "petOffsetX", groupYKey = "petOffsetY",
-      portraitXKey = "petPortraitOffsetX", portraitYKey = "petPortraitOffsetY" },
+      portraitXKey = "petPortraitOffsetX", portraitYKey = "petPortraitOffsetY",
+      showPortraitKey = "showPetPortrait" },
     target = { holder = portraits.target, side = groups.target.health.side, size = size,
       xBase = 0, ring = groups.target.health.ring, groupXKey = "targetOffsetX", groupYKey = "targetOffsetY",
-      portraitXKey = "targetPortraitOffsetX", portraitYKey = "targetPortraitOffsetY" },
+      portraitXKey = "targetPortraitOffsetX", portraitYKey = "targetPortraitOffsetY",
+      showPortraitKey = "showTargetPortrait" },
     targettarget = { holder = portraits.tot, side = totSide, size = totSize,
       xBase = totX, ring = groups.tot.health.ring, groupXKey = "totOffsetX", groupYKey = "totOffsetY",
-      portraitXKey = "totPortraitOffsetX", portraitYKey = "totPortraitOffsetY" },
+      portraitXKey = "totPortraitOffsetX", portraitYKey = "totPortraitOffsetY",
+      showPortraitKey = "showTargetTargetPortrait" },
   }
   PlacePortrait(portraits.player, groups.player.health.side, size, 0, groups.player.health.ring)
   PlacePortrait(portraits.pet, petSide, petSize, petX, groups.pet.health.ring)
@@ -1621,29 +1907,21 @@ function module:ApplySettings()
         button:Hide()
       end
     end
-    local function ConfigurePortrait(unit, portraitVisible, side, unitSize, ring, ox, oy, portraitX, portraitY)
+    local function ConfigurePortrait(unit, portraitVisible)
       ConfigureUnitButton(clicks[unit], db.enabled and portraitVisible)
-      PlacePortraitClick(unit, side, unitSize, ring, ox, oy, portraitX, portraitY)
+      PlacePortraitClick(unit)
     end
-    local function ConfigureMenu(unit, groupVisible, portraitVisible)
+    local function ConfigureMenu(unit, groupVisible)
       ConfigureUnitButton(menuButtons[unit], db.enabled and groupVisible)
-      PlaceMenuButton(unit, portraitVisible)
+      PlaceMenuButton(unit)
     end
-    ConfigurePortrait("player", db.showPlayerPortrait, groups.player.health.side, size,
-      groups.player.health.ring, db.playerOffsetX, db.playerOffsetY,
-      db.playerPortraitOffsetX, db.playerPortraitOffsetY)
-    ConfigureMenu("player", true, db.showPlayerPortrait)
-    ConfigurePortrait("pet", db.showPet and db.showPetPortrait, petSide, petSize,
-      groups.pet.health.ring, db.petOffsetX, db.petOffsetY,
-      db.petPortraitOffsetX, db.petPortraitOffsetY)
-    ConfigureMenu("pet", db.showPet, db.showPetPortrait)
-    ConfigurePortrait("target", db.showTarget and db.showTargetPortrait,
-      groups.target.health.side, size, groups.target.health.ring, db.targetOffsetX, db.targetOffsetY,
-      db.targetPortraitOffsetX, db.targetPortraitOffsetY)
-    ConfigureMenu("target", db.showTarget, db.showTargetPortrait)
-    ConfigurePortrait("targettarget", db.showTargetTarget and db.showTargetTargetPortrait,
-      totSide, totSize, groups.tot.health.ring, db.totOffsetX, db.totOffsetY,
-      db.totPortraitOffsetX, db.totPortraitOffsetY)
+    ConfigurePortrait("player", db.showPlayerPortrait)
+    ConfigureMenu("player", true)
+    ConfigurePortrait("pet", db.showPet and db.showPetPortrait)
+    ConfigureMenu("pet", db.showPet)
+    ConfigurePortrait("target", db.showTarget and db.showTargetPortrait)
+    ConfigureMenu("target", db.showTarget)
+    ConfigurePortrait("targettarget", db.showTargetTarget and db.showTargetTargetPortrait)
   end
   self:BuildCurves()
   self:PlaceTexts()
@@ -1651,37 +1929,86 @@ function module:ApplySettings()
   PlaceDragHandles()
 end
 
--- Vorschau mit Fake-Werten (zum Kalibrieren ohne Ziel/Pet/Kampf).
+---Zeigt feste Vorschauwerte (zum Einrichten ohne Ziel/Begleiter/Kampf).
+---Ausgeblendete Einheiten, Portraits und Stufen bleiben ausgeblendet.
 function module:Preview()
   if not frame then
     return
   end
   frame:SetAlpha(1)
-  local function Set(group, health, power)
+  local db = GetDB()
+  local color = db.useHealthColor and db.healthColor or defaults.healthColor
+  -- predicted: Leben einschliesslich eingehender Heilung.
+  local function Set(group, health, predicted, power, powerToken)
     group:Show()
     group:SetAlpha(1)
     group.power:Show()
     for _, arc in ipairs({ group.health, group.power }) do
       arc:SetAlpha(1)
       arc.bar:SetMinMaxValues(0, 100)
-      arc.bar:SetValue(health)
-      group.power.bar:SetValue(power)
+    end
+    group.health.bar:SetValue(health)
+    group.power.bar:SetValue(power)
+    local prediction = group.health.prediction
+    SetStatusBarVertexColor(group.health.bar, color.r, color.g, color.b, 1)
+    SetStatusBarVertexColor(prediction, color.r, color.g, color.b, 0.42)
+    prediction:SetMinMaxValues(0, 100)
+    prediction:SetValue(predicted)
+    local powerColor = POWER_COLORS[powerToken] or POWER_COLORS.MANA
+    if db.usePowerColor then
+      powerColor = { db.powerColor.r, db.powerColor.g, db.powerColor.b }
+    end
+    SetStatusBarVertexColor(group.power.bar, powerColor[1], powerColor[2], powerColor[3], 1)
+    if group.health.bar.svgTexture then
+      group.health.svgBar:SetRadialProgressBarPercent(health / 100)
+      group.health.svgPrediction:SetRadialProgressBarPercent(predicted / 100)
+    end
+    if group.power.bar.svgTexture then
+      group.power.svgBar:SetRadialProgressBarPercent(power / 100)
     end
     group.healthText:SetText(health .. "%")
+    group.healthText:SetTextColor(color.r, color.g, color.b)
     group.powerText:SetText(power)
+    group.powerText:SetTextColor(powerColor[1], powerColor[2], powerColor[3])
   end
-  Set(groups.player, 70, 40)
-  Set(groups.target, 55, 30)
-  Set(groups.tot, 55, 30)
-  if GetDB().showPet then
-    groups.pet:SetShown(true)
-    petShown = true
-    Set(groups.pet, 80, 60)
-    groups.pet.powerText:SetText("")
+  -- Ohne passende Einheit dient das Spielerbild als Platzhalter.
+  local function SetPortrait(holder, unit, showPortrait, showLevel)
+    holder:SetShown(showPortrait)
+    holder:SetAlpha(1)
+    holder.level:SetShown(showPortrait and showLevel)
+    holder.level:SetAlpha(1)
+    holder.level:SetText("60")
+    if showPortrait then
+      local source = UnitExistsForDisplay(unit, false) and unit or "player"
+      SetPortraitTexture(holder.portrait, source)
+      ApplyPortraitClassification(holder, source)
+    end
   end
-  portraits.player.level:SetText("60")
-  portraits.target.level:SetText("60")
-  portraits.tot.level:SetText("60")
+
+  local _, playerToken = UnitPowerType("player")
+  Set(groups.player, 70, 85, 40, playerToken)
+  SetPortrait(portraits.player, "player", db.showPlayerPortrait, db.showPlayerLevel)
+  UpdatePlayerCombatRing()
+  if db.showTarget then
+    Set(groups.target, 55, 70, 30)
+    SetPortrait(portraits.target, "target", db.showTargetPortrait, db.showTargetLevel)
+  else
+    groups.target:SetAlpha(0)
+  end
+  UpdateTargetThreat()
+  if db.showTargetTarget then
+    Set(groups.tot, 55, 70, 30)
+    SetPortrait(portraits.tot, "targettarget", db.showTargetTargetPortrait, db.showTargetTargetLevel)
+  else
+    groups.tot:SetAlpha(0)
+  end
+  petShown = db.showPet
+  groups.pet:SetShown(db.showPet)
+  if db.showPet then
+    Set(groups.pet, 80, 95, 60)
+    SetPortrait(portraits.pet, "pet", db.showPetPortrait, db.showPetLevel)
+    self:PlaceTexts()
+  end
 end
 
 module.OnInitialize = function()
@@ -1804,12 +2131,16 @@ module.OnLogin = function()
         end)
       end
     elseif event == "PLAYER_REGEN_DISABLED" then
+      module:ApplySituationAlpha(true)
       module:UpdatePlayer()
+      module:UpdatePet()
       module:UpdateTarget()
       module:UpdateTargetTarget()
       UpdateAuras()
       if C_Timer and C_Timer.After then
         C_Timer.After(0, function()
+          module:UpdatePlayer()
+          module:UpdatePet()
           module:UpdateTarget()
           module:UpdateTargetTarget()
           UpdateAuras()
@@ -1826,9 +2157,24 @@ module.OnLogin = function()
     elseif event == "UNIT_TARGET" then
       module:UpdateTargetTarget()
     elseif event == "PLAYER_REGEN_ENABLED" then
-      module:UpdatePlayer()
-      module:UpdateTarget()
-      module:UpdateTargetTarget()
+      if clickPending and not InCombatLockdown() then
+        -- Im Kampf aufgeschobene Secure-Aenderungen jetzt nachholen.
+        clickPending = false
+        module:ApplySettings()
+      else
+        module:UpdatePlayer()
+        module:UpdatePet()
+        module:UpdateTarget()
+        module:UpdateTargetTarget()
+      end
+      module:ApplySituationAlpha(false)
+      -- UnitAffectingCombat kann beim Event noch den alten Zustand liefern.
+      if C_Timer and C_Timer.After then
+        C_Timer.After(0.15, function()
+          module:UpdatePlayer()
+          module:UpdatePet()
+        end)
+      end
     elseif unit == "target" then
       module:UpdateTarget()
       UpdateAuras()
@@ -1847,6 +2193,24 @@ module.OnLogin = function()
   end)
   module:ApplySettings()
   UpdateAuras()
+  -- Sonnen- und Mondstand aendern sich langsam, einmal pro Minute genuegt.
+  if C_Timer and C_Timer.NewTicker then
+    C_Timer.NewTicker(60, function()
+      if GetDB().fillMode ~= "sphere" then
+        return
+      end
+      for _, group in pairs(groups) do
+        PlaceGloss(group.power)
+      end
+    end)
+  end
+end
+
+-- Blizzard-Fenster nur ausblenden, solange das HUD eingeschaltet ist.
+local function ApplyBlizzardVisibility()
+  if CleanHud.Visibility and CleanHud.Visibility.Apply then
+    CleanHud.Visibility.Apply()
+  end
 end
 
 -- Zentrale Befehlsverarbeitung für /cleanhud.
@@ -1857,10 +2221,12 @@ function module.HandleCommand(msg)
   if cmd == "toggle" then
     db.enabled = not db.enabled
     module:ApplySettings()
+    ApplyBlizzardVisibility()
   elseif cmd == "preview" then
     module:Preview()
   elseif cmd == "size" then
-    db.size = tonumber(a1) or db.size
+    -- Dieselben Grenzen wie im Einstellungsfenster.
+    db.size = math.max(100, math.min(500, tonumber(a1) or db.size))
     module:ApplySettings()
   elseif cmd == "calib" then
     if a1 == "reset" then
@@ -1871,21 +2237,19 @@ function module.HandleCommand(msg)
     else
       -- Zwei Formen: "calib left start 0.1" und Kurzform "calib start 0.1" (links).
       local keys = { start = true, finish = true, reverse = true }
-      local side, key, value
+      local side, key, raw, value
       if a2 and keys[a2] then
-        side, key = a1, a2
-        value = tonumber(a3)
-        if value == nil then
-          value = (a3 == "true" and true) or (a3 == "false" and false) or nil
-        end
-      elseif keys[a1] then
-        side, key = "left", a1
-        value = tonumber(a2)
-        if value == nil then
-          value = (a2 == "true" and true) or (a2 == "false" and false) or nil
-        end
+        side, key, raw = a1, a2, a3
+      elseif a1 and keys[a1] then
+        side, key, raw = "left", a1, a2
       end
-      if side and value ~= nil and db.calibration[side] then
+      if key == "reverse" then
+        if raw == "true" then value = true elseif raw == "false" then value = false end
+      elseif key then
+        value = tonumber(raw or "")
+        if value and (value < 0 or value > 1) then value = nil end
+      end
+      if (side == "left" or side == "right") and value ~= nil then
         db.calibration[side][key] = value
         module:ApplySettings()
       else
@@ -1896,6 +2260,7 @@ function module.HandleCommand(msg)
     CleanHudDB.arcs = nil
     EnsureDefaults()
     module:ApplySettings()
+    ApplyBlizzardVisibility()
   elseif cmd == "options" then
     if CleanHud.Options and CleanHud.Options.Toggle then
       CleanHud.Options:Toggle()

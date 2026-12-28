@@ -11,7 +11,41 @@ local defaults = {
   hideDebuffFrame = true,
   fadeChat = true,
   fadeQuestTracker = true,
+  debugMode = false,
 }
+
+local DEBUG_LOG_LIMIT = 500
+CleanHud.DebugMessages = {}
+
+local function WriteDebugMessage(message)
+  if #CleanHud.DebugMessages >= DEBUG_LOG_LIMIT then
+    table.remove(CleanHud.DebugMessages, 1)
+  end
+  CleanHud.DebugMessages[#CleanHud.DebugMessages + 1] = message
+  print(message)
+end
+
+---Liefert die im aktuellen Login gesammelten Debugmeldungen.
+function CleanHud.GetDebugLog()
+  return table.concat(CleanHud.DebugMessages, "\n")
+end
+
+---Gibt eine lokalisierte Diagnosemeldung aus, wenn der Debug-Modus aktiv ist.
+function CleanHud.Debug(messageKey)
+  if not CleanHudDB or CleanHudDB.debugMode ~= true then
+    return
+  end
+  WriteDebugMessage(CleanHud.L("debug_prefix") .. CleanHud.L(messageKey))
+end
+
+---Meldet den Ladeaufruf einer Textur im aktiven Debug-Modus.
+function CleanHud.DebugAsset(assetType, path, succeeded)
+  if not CleanHudDB or CleanHudDB.debugMode ~= true then
+    return
+  end
+  local messageKey = succeeded and "debug_asset_loaded" or "debug_asset_failed"
+  WriteDebugMessage(string.format(CleanHud.L(messageKey), assetType, path))
+end
 
 -- Modul-Registry: Module melden sich hier an und erhalten OnInitialize/OnLogin-Calls.
 CleanHud.Modules = {}

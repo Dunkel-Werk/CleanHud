@@ -6,5 +6,6 @@
 - Sichtbare UI-Texte gehören nach `Modules/Localization.lua` und müssen Deutsch sowie Englisch unterstützen.
 - Aura-Anzeigen verwenden die nativen `AuraContainer`; geschützte Aura-Daten nicht in Lua auslesen oder auswerten.
 - Gesundheits- und Vorhersagewerte können geschützt sein. Sie unverändert an geeignete WoW-Anzeige-APIs weiterreichen und nicht in Lua verrechnen.
+- HUD-Grafiken nur als SVG anlegen, keine TGA-Dateien. Vorgaben des Client-Parsers: `README.md`, Abschnitt „Grafiken bearbeiten“.
 - Neue Dateien und Funktionen in die bestehende TOC-Ladefolge und das Modul-System einordnen.
 - Bei Änderungen an Funktionen, Einstellungen oder Befehlen `README.md` auf Aktualität prüfen und Verhalten sowie bekannte Einschränkungen korrekt beschreiben.

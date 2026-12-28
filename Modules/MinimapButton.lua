@@ -5,6 +5,11 @@ local L = CleanHud.L
 local button = nil
 local angle = 225
 
+local function SetMediaTexture(texture, path)
+  local ok, result = pcall(texture.SetTexture, texture, path)
+  CleanHud.DebugAsset("PNG", path, ok and result ~= false)
+end
+
 local function ButtonDB()
   return CleanHudDB and CleanHudDB.minimapButton
 end
@@ -45,12 +50,12 @@ local function CreateButton()
   button:RegisterForClicks("LeftButtonUp")
 
   local iconBackground = button:CreateTexture(nil, "ARTWORK")
-  iconBackground:SetTexture("Interface\\AddOns\\CleanHud\\media\\minimap_logo_backdrop")
+  SetMediaTexture(iconBackground, "Interface\\AddOns\\CleanHud\\media\\minimap_backdrop.png")
   iconBackground:SetSize(26, 26)
   iconBackground:SetPoint("CENTER")
 
   local icon = button:CreateTexture(nil, "ARTWORK", nil, 1)
-  icon:SetTexture("Interface\\AddOns\\CleanHud\\media\\cleanhud_logo_2")
+  SetMediaTexture(icon, "Interface\\AddOns\\CleanHud\\media\\logo_cleanhud.png")
   icon:SetSize(23, 23)
   icon:SetPoint("CENTER", button, "CENTER", 0, 0)
 

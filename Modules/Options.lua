@@ -16,6 +16,8 @@ local tabs = {}
 local positionTabs = {}
 local panel, scrollChild, scrollFrame
 local contentPanel
+local debugCopyFrame
+local debugCopyEditBox
 local activeTab = "general"
 local activePositionTab = "player"
 local currentTab = "general"
@@ -56,6 +58,11 @@ end
 
 local function ArcDB()
   return CleanHudDB and CleanHudDB.arcs
+end
+
+local function SetMediaTexture(texture, path)
+  local ok, result = pcall(texture.SetTexture, texture, path)
+  CleanHud.DebugAsset("PNG", path, ok and result ~= false)
 end
 
 local function CoreDB()
@@ -101,6 +108,53 @@ local function AddPanelSurface(frame, backgroundColor, borderColor)
   borders[4]:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
   borders[4]:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
   borders[4]:SetWidth(1)
+end
+
+local function OpenDebugCopyWindow(debugLog)
+  if not debugCopyFrame then
+    debugCopyFrame = CreateFrame("Frame", nil, UIParent)
+    debugCopyFrame:SetSize(570, 390)
+    debugCopyFrame:SetPoint("CENTER")
+    debugCopyFrame:SetFrameStrata("DIALOG")
+    debugCopyFrame:SetClampedToScreen(true)
+    debugCopyFrame:EnableMouse(true)
+    debugCopyFrame:SetMovable(true)
+    debugCopyFrame:RegisterForDrag("LeftButton")
+    debugCopyFrame:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    debugCopyFrame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    AddPanelSurface(debugCopyFrame, { 0.035, 0.045, 0.06, 0.98 }, { 0.32, 0.35, 0.42, 0.9 })
+
+    local title = debugCopyFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", debugCopyFrame, "TOPLEFT", 14, -12)
+    title:SetText(L("debug_copy"))
+
+    local instructions = debugCopyFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    instructions:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -7)
+    instructions:SetText(L("debug_copy_instructions"))
+
+    local closeButton = CreateFrame("Button", nil, debugCopyFrame, "UIPanelCloseButton")
+    closeButton:SetPoint("TOPRIGHT", debugCopyFrame, "TOPRIGHT", -1, -1)
+
+    local debugScroll = CreateFrame("ScrollFrame", nil, debugCopyFrame, "UIPanelScrollFrameTemplate")
+    debugScroll:SetPoint("TOPLEFT", debugCopyFrame, "TOPLEFT", 12, -54)
+    debugScroll:SetPoint("BOTTOMRIGHT", debugCopyFrame, "BOTTOMRIGHT", -30, 12)
+
+    debugCopyEditBox = CreateFrame("EditBox", nil, debugScroll)
+    debugCopyEditBox:SetMultiLine(true)
+    debugCopyEditBox:SetAutoFocus(false)
+    debugCopyEditBox:SetFontObject(ChatFontNormal)
+    debugCopyEditBox:SetTextInsets(4, 4, 4, 4)
+    debugCopyEditBox:SetWidth(515)
+    debugCopyEditBox:SetHeight(12000)
+    debugCopyEditBox:SetScript("OnEscapePressed", function() debugCopyFrame:Hide() end)
+    debugScroll:SetScrollChild(debugCopyEditBox)
+    debugCopyFrame:Hide()
+  end
+
+  debugCopyEditBox:SetText(debugLog)
+  debugCopyFrame:Show()
+  debugCopyEditBox:SetFocus()
+  debugCopyEditBox:HighlightText()
 end
 
 local function SetButtonTextColor(button, red, green, blue)
@@ -398,6 +452,7 @@ local function AddButton(label, callback, tooltipKey)
   btn:SetPoint("CENTER")
   btn:SetText(label)
   btn:SetScript("OnClick", callback)
+  row.button = btn
   AddTooltip(row, tooltipKey)
   AddTooltip(btn, tooltipKey)
   return row
@@ -425,6 +480,13 @@ local function LayoutRows(tab, subtab)
     if row.tab ~= tab then row:Hide() end
   end
   scrollChild:SetHeight(math.max(1, -y + 8))
+end
+
+-- Vorschau nur bei sichtbarem Fenster mit aktivem Positions-Tab.
+local function UpdatePreviewMode(panelShown)
+  if CleanHud.ArcHud and CleanHud.ArcHud.SetPreviewMode then
+    CleanHud.ArcHud:SetPreviewMode(panelShown and activeTab == "positions")
+  end
 end
 
 local function SetActivePositionTab(subtab)
@@ -469,6 +531,7 @@ local function SetActiveTab(tab)
     LayoutRows(tab)
   end
   if scrollFrame then scrollFrame:SetVerticalScroll(0) end
+  UpdatePreviewMode(panel:IsShown())
 end
 
 function module.CreatePanel()
@@ -487,8 +550,10 @@ function module.CreatePanel()
     if CleanHud.ArcHud and CleanHud.ArcHud.SetEditMode then
       CleanHud.ArcHud:SetEditMode(true)
     end
+    UpdatePreviewMode(true)
   end)
   panel:SetScript("OnHide", function()
+    UpdatePreviewMode(false)
     if CleanHud.ArcHud and CleanHud.ArcHud.SetEditMode then
       CleanHud.ArcHud:SetEditMode(false)
     end
@@ -534,7 +599,7 @@ function module.CreatePanel()
 
   local title = NewLabel(panel, L("title"), "GameFontNormalLarge")
   local titleLogo = panel:CreateTexture(nil, "ARTWORK")
-  titleLogo:SetTexture("Interface\\AddOns\\CleanHud\\media\\cleanhud_logo_2")
+  SetMediaTexture(titleLogo, "Interface\\AddOns\\CleanHud\\media\\logo_cleanhud.png")
   titleLogo:SetSize(26, 26)
   titleLogo:SetPoint("LEFT", panel, "TOPLEFT", SIDEBAR_WIDTH + 24, -23)
   title:ClearAllPoints()
@@ -544,7 +609,7 @@ function module.CreatePanel()
   footerCredit:SetPoint("BOTTOM", panel, "BOTTOM", -7, 11)
   footerCredit:SetTextColor(0.72, 0.69, 0.62)
   local footerLogo = panel:CreateTexture(nil, "ARTWORK")
-  footerLogo:SetTexture("Interface\\AddOns\\CleanHud\\media\\Dunkelwerk")
+  SetMediaTexture(footerLogo, "Interface\\AddOns\\CleanHud\\media\\logo_dunkelwerk.png")
   footerLogo:SetSize(40, 40)
   footerLogo:SetPoint("LEFT", footerCredit, "RIGHT", 5, 0)
 
@@ -591,6 +656,13 @@ function module.CreatePanel()
   AddDropdown(L("bar_shape"), "fillMode", FILL_MODES)
   AddNumber(L("scale"), "scale", 1, 5, "%.2f")
   AddNumber(L("size"), "size", 100, 500, "%.0f")
+  AddSection(L("section_default_ui"))
+  AddCheck(L("fade_chat"), "fadeChat", true)
+  AddCheck(L("fade_quest_tracker"), "fadeQuestTracker", true)
+  AddCheck(L("hide_player_frame"), "hidePlayerFrame", true)
+  AddCheck(L("hide_target_frame"), "hideTargetFrame", true)
+  AddCheck(L("hide_debuff_frame"), "hideDebuffFrame", true)
+
   currentTab = "positions"
   currentSubTab = "player"
   AddSection(L("drag_player"))
@@ -715,13 +787,23 @@ function module.CreatePanel()
   AddCheck(L("target_of_target_level"), "showTargetTargetLevel")
 
   currentTab = "advanced"
-  AddSection(L("section_default_ui"))
-  AddCheck(L("fade_chat"), "fadeChat", true)
-  AddCheck(L("fade_quest_tracker"), "fadeQuestTracker", true)
-  AddCheck(L("hide_player_frame"), "hidePlayerFrame", true)
-  AddCheck(L("hide_target_frame"), "hideTargetFrame", true)
-  AddCheck(L("hide_debuff_frame"), "hideDebuffFrame", true)
-
+  local copyDebugButton
+  AddCheck(L("debug_mode"), "debugMode", true, function()
+    CleanHud.Debug("debug_enabled")
+    if copyDebugButton then
+      copyDebugButton:SetEnabled(CoreDB().debugMode == true)
+    end
+  end)
+  local copyDebugRow = AddButton(L("debug_copy"), function()
+    local debugLog = CleanHud.GetDebugLog()
+    if debugLog == "" then
+      print(L("debug_log_empty"))
+      return
+    end
+    OpenDebugCopyWindow(debugLog)
+  end, "debug_copy")
+  copyDebugButton = copyDebugRow.button
+  copyDebugButton:SetEnabled(CoreDB().debugMode == true)
   AddSection(L("section_calibration"))
   AddNestedNumber(L("left_start"), "left", "start", 0, 1)
   AddNestedNumber(L("left_end"), "left", "finish", 0, 1)

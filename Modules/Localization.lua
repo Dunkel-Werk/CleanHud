@@ -3,9 +3,18 @@
 local german = GetLocale and GetLocale() == "deDE"
 
 local deDE = {
-  portrait_ring_svg_file_loaded = "CleanHud: Portrait-Ring-SVG ueber Dateipfad geladen.",
-  portrait_ring_svg_file_failed = "CleanHud: Portrait-Ring-SVG ueber Dateipfad nicht geladen.",
-  portrait_ring_svg_api_missing = "CleanHud: SetSVG-API fehlt; Portrait-Ring bleibt leer.",
+  debug_prefix = "CleanHud Debug: ",
+  debug_enabled = "Debug-Modus aktiviert.",
+  debug_asset_loaded = "%s gesetzt/geladen: %s",
+  debug_asset_failed = "%s konnte nicht gesetzt/geladen werden: %s",
+  debug_mode = "Debug-Modus",
+  tooltip_debugMode = "Gibt bei aktivem Debug-Modus Diagnoseinformationen im Chat aus, darunter geladene SVG- und PNG-Dateien.",
+  debug_copy = "Debug-Ausgabe kopieren",
+  tooltip_debug_copy = "Markiert bis zu 500 aktuelle Debugmeldungen. Mit Strg+C kopierst du sie in die Zwischenablage.",
+  debug_copy_instructions = "Der Text ist markiert. Drücke Strg+C, um ihn in die Zwischenablage zu kopieren.",
+  debug_log_empty = "CleanHud: Noch keine Debugmeldungen vorhanden.",
+  portrait_ring_svg_file_loaded = "Portrait-Ring-SVG über Dateipfad geladen.",
+  portrait_ring_svg_file_failed = "Portrait-Ring-SVG über Dateipfad nicht geladen.",
   title = "CleanHud – Einstellungen",
   footer_credit = "Created by Dunkelwerk",
   tab_general = "Allgemein",
@@ -235,9 +244,18 @@ local deDE = {
 }
 
 local enUS = {
-  portrait_ring_svg_file_loaded = "CleanHud: portrait ring SVG loaded by file path.",
-  portrait_ring_svg_file_failed = "CleanHud: portrait ring SVG failed to load from file path.",
-  portrait_ring_svg_api_missing = "CleanHud: SetSVG API missing; portrait ring is blank.",
+  debug_prefix = "CleanHud Debug: ",
+  debug_enabled = "Debug mode enabled.",
+  debug_asset_loaded = "%s set/loaded: %s",
+  debug_asset_failed = "Could not set/load %s: %s",
+  debug_mode = "Debug mode",
+  tooltip_debugMode = "Prints diagnostic information in chat while debug mode is enabled, including loaded SVG and PNG files.",
+  debug_copy = "Copy debug output",
+  tooltip_debug_copy = "Selects up to 500 recent debug messages. Press Ctrl+C to copy them to the clipboard.",
+  debug_copy_instructions = "The text is selected. Press Ctrl+C to copy it to the clipboard.",
+  debug_log_empty = "CleanHud: No debug messages have been collected yet.",
+  portrait_ring_svg_file_loaded = "Portrait ring SVG loaded by file path.",
+  portrait_ring_svg_file_failed = "Portrait ring SVG failed to load from file path.",
   title = "CleanHud – Settings",
   footer_credit = "Created by Dunkelwerk",
   tab_general = "General",
