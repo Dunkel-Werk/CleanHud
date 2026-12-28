@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.1
+
+- Made left-clicking the pet and target-of-target portraits target the corresponding unit.
+- Updated target debuff duration labels to show seconds with `s` through 99 seconds and rounded-up whole minutes with `m` from 100 seconds.
+- Added a target threat percentage display that can be positioned independently.
+- Added remaining-duration text to player and target debuff icons when supported by the client.
+- Added separate options to fade the chat and quest tracker after five seconds without mouse hover; chat reappears when opened or when whisper and group messages arrive.
+- Added incoming direct-heal previews behind the current health value.
+
 ## 1.2.0
 
 - Added three display styles: bars, split spheres, and radial arcs.

@@ -96,6 +96,8 @@ local defaults = {
   targetPowerValuesOffsetY = 0,
   targetPortraitOffsetX = 0,
   targetPortraitOffsetY = 0,
+  targetThreatOffsetX = 0,
+  targetThreatOffsetY = 0,
   totOffsetX = 175,
   totOffsetY = 0,
   totValuesOffsetX = 0,
@@ -613,6 +615,61 @@ local function ApplyPortraitClassification(holder, unit)
   end
 end
 
+local function UpdatePlayerCombatRing()
+  local holder = portraits.player
+  if not holder then return end
+  local inCombat = InCombatLockdown() or UnitAffectingCombat("player")
+  if inCombat then
+    holder.ring:SetVertexColor(1, 0.08, 0.08, 1)
+    if holder.combatPulse and not holder.combatPulse:IsPlaying() then
+      holder.combatPulse:Play()
+    end
+  else
+    if holder.combatPulse and holder.combatPulse:IsPlaying() then
+      holder.combatPulse:Stop()
+    end
+    holder.ring:SetAlpha(1)
+    ApplyPortraitClassification(holder, "player")
+  end
+end
+
+local function UpdateTargetThreat()
+  local text = portraits.target and portraits.target.threat
+  if not text then return end
+  local ok, isTanking, situation, scaledPercentage, rawPercentage =
+    pcall(UnitDetailedThreatSituation, "player", "target")
+  rawPercentage = rawPercentage or scaledPercentage
+  if not ok or issecretvalue(situation) or issecretvalue(rawPercentage) then
+    text:Hide()
+    return
+  end
+  if not situation or situation <= 0 or not rawPercentage then
+    if UnitExists("target") and UnitCanAttack("player", "target") then
+      text:SetFormattedText("%d %%", 0)
+      text:SetTextColor(0, 1, 0)
+      text:Show()
+    else
+      text:Hide()
+    end
+    return
+  end
+  local percentage = math.floor(rawPercentage + 0.5)
+  percentage = math.max(0, math.min(100, percentage))
+  text:SetFormattedText("%d %%", percentage)
+  text:SetTextColor(percentage / 100, 1 - percentage / 100, 0)
+  text:Show()
+end
+
+local function PlaceTargetThreat()
+  local text = portraits.target and portraits.target.threat
+  if not text then return end
+  local db = GetDB()
+  text:ClearAllPoints()
+  text:SetPoint("TOP", portraits.target, "BOTTOM", db.targetThreatOffsetX or 0,
+    -26 + (db.targetThreatOffsetY or 0))
+  UpdateTargetThreat()
+end
+
 -- Kleine Aura-Icons neben den Portraits. Ziel: hilfreiche und schaedliche
 -- Auren; Spieler: ausschliesslich schaedliche Auren.
 local function CreateAuraContainer(holder, unit, filter, key, y)
@@ -660,7 +717,7 @@ local function CreateAuraContainer(holder, unit, filter, key, y)
       count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 1, -1)
       count:SetShadowOffset(1, -1)
       button:SetApplicationCount(count)
-      if key == "debuffs" and button.SetDurationText then
+      if key == "debuffs" and unit == "target" and button.SetDurationText then
         if button.Cooldown and button.Cooldown.SetHideCountdownNumbers then
           button.Cooldown:SetHideCountdownNumbers(true)
         end
@@ -673,8 +730,18 @@ local function CreateAuraContainer(holder, unit, filter, key, y)
           local ok, formatter = pcall(function()
             local numericFormatter = C_StringUtil.CreateNumericRuleFormatter()
             numericFormatter:SetBreakpoints({
-              { threshold = 0, step = 1, rounding = Enum.NumericRuleFormatRounding.Up, format = "%d" },
-              { threshold = 100, format = "99+" },
+              { threshold = 0, step = 1, rounding = Enum.NumericRuleFormatRounding.Up, format = "%ds" },
+              {
+                threshold = 100,
+                format = "%dm",
+                components = {
+                  {
+                    div = 60,
+                    step = 1,
+                    rounding = Enum.NumericRuleFormatRounding.Up,
+                  },
+                },
+              },
             })
             return numericFormatter
           end)
@@ -818,7 +885,9 @@ local function CreateUnitClick(unit)
   button:EnableMouse(true)
   button:RegisterForClicks("LeftButtonUp")
   button:SetAttribute("unit", unit)
-  button:SetAttribute("*type1", "target")
+  -- Bind the left click directly to the secure target action for this unit
+  -- token (including pet and targettarget).
+  button:SetAttribute("type1", "target")
   button:SetScript("OnEnter", function(owner)
     GameTooltip_SetDefaultAnchor(GameTooltip, owner)
     GameTooltip:SetUnit(unit)
@@ -996,6 +1065,7 @@ function module:UpdatePlayer()
   end
   local db = GetDB()
   local holder = portraits.player
+  UpdatePlayerCombatRing()
   holder.level:SetShown(db.showPlayerPortrait and db.showPlayerLevel)
   local group = groups.player
   if UnitIsDeadOrGhost("player") then
@@ -1013,6 +1083,7 @@ function module:UpdatePlayer()
   if show then
     SetPortraitTexture(holder.portrait, "player")
     ApplyPortraitClassification(holder, "player")
+    UpdatePlayerCombatRing()
     holder.level:SetText(tostring(UnitLevel("player")))
     holder.level:SetTextColor(1, 0.82, 0)
   end
@@ -1026,17 +1097,20 @@ function module:UpdateTarget()
   local group = groups.target
   local db = GetDB()
   if not db.showTarget then
+    if portraits.target.threat then portraits.target.threat:Hide() end
     group:SetAlpha(0)
     portraits.target:SetAlpha(0)
     return
   end
   if not UnitExistsForDisplay("target", InCombatLockdown()) then
+    if portraits.target.threat then portraits.target.threat:Hide() end
     group:SetAlpha(editMode and 0.55 or 0)
     portraits.target:SetAlpha(0)
     return
   end
   group:SetAlpha(UnitDisplayAlpha("target"))
   FillTargetSafe(group, "target")
+  UpdateTargetThreat()
   local holder = portraits.target
   local show = db.showTargetPortrait
   holder:SetAlpha(show and 1 or 0)
@@ -1142,7 +1216,10 @@ local function UpdateDragPosition(entry, cursorX, cursorY)
   local db = GetDB()
   db[entry.xKey] = drag.currentX
   db[entry.yKey] = drag.currentY
-  if entry.isValues then
+  if entry.isThreat then
+    PlaceTargetThreat()
+    PlaceDragHandles()
+  elseif entry.isValues then
     module:PlaceTexts()
     PlaceDragHandles()
   elseif entry.isPortrait then
@@ -1174,7 +1251,7 @@ local function FinishDrag(entry, applySettings)
   return true
 end
 
-local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, isPortrait, unit, valueType)
+local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, isPortrait, unit, valueType, isThreat)
   local entry = {
     group = group,
     xKey = xKey,
@@ -1184,6 +1261,7 @@ local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, 
     valueType = valueType,
     isPortrait = isPortrait,
     unit = unit,
+    isThreat = isThreat,
   }
   if unit == "targettarget" then
     entry.unit = "tot"
@@ -1251,6 +1329,9 @@ PlaceDragHandles = function()
       entry.handle:ClearAllPoints()
       local text = entry.valueType == "power" and group.powerText or group.healthText
       entry.handle:SetPoint("CENTER", text, "CENTER", 0, 0)
+    elseif entry.isThreat then
+      entry.handle:ClearAllPoints()
+      entry.handle:SetPoint("CENTER", portraits.target.threat, "CENTER", 0, 0)
     elseif entry.isPortrait then
       local holder = portraits[entry.unit]
       if holder then
@@ -1495,6 +1576,7 @@ function module:ApplySettings()
   PlacePortrait(portraits.pet, petSide, petSize, petX, groups.pet.health.ring)
   PlacePortrait(portraits.target, groups.target.health.side, size, 0, groups.target.health.ring)
   PlacePortrait(portraits.tot, totSide, totSize, totX, groups.tot.health.ring)
+  PlaceTargetThreat()
   -- Sichere Klickbuttons duerfen im Kampf-Lockdown weder erzeugt noch
   -- umregistriert/verschoben werden. Die komplette Secure-Aktualisierung wird
   -- nach PLAYER_REGEN_ENABLED nachgeholt.
@@ -1594,8 +1676,20 @@ module.OnLogin = function()
   groups.pet:Hide()
   groups.tot = CreateSide(frame, "Tot")
   portraits.player = CreatePortrait(groups.player, "Player", 40)
+  portraits.player.combatPulse = portraits.player.ring:CreateAnimationGroup()
+  portraits.player.combatPulse:SetLooping("BOUNCE")
+  local pulse = portraits.player.combatPulse:CreateAnimation("Alpha")
+  pulse:SetFromAlpha(0.3)
+  pulse:SetToAlpha(1)
+  pulse:SetDuration(0.55)
   portraits.pet = CreatePortrait(groups.pet, "Pet", 32)
   portraits.target = CreatePortrait(groups.target, "Target", 40)
+  portraits.target.threat = groups.target:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  portraits.target.threat:SetSize(56, 14)
+  portraits.target.threat:SetJustifyH("CENTER")
+  portraits.target.threat:SetShadowOffset(1, -1)
+  portraits.target.threat:SetShadowColor(0, 0, 0, 1)
+  portraits.target.threat:Hide()
   portraits.tot = CreatePortrait(groups.tot, "Tot", 30)
   CreateAuraContainer(portraits.player, "player", "HARMFUL", "debuffs", 0)
   CreateAuraContainer(portraits.target, "target", "HELPFUL", "buffs", AURA_ICON_SIZE + AURA_ICON_GAP)
@@ -1615,6 +1709,8 @@ module.OnLogin = function()
   CreateDragHandle(L("drag_target_power_values"), groups.target, "targetPowerValuesOffsetX", "targetPowerValuesOffsetY", "showTarget", true, false, nil, "power")
   CreateDragHandle(L("drag_target_portrait"), groups.target, "targetPortraitOffsetX", "targetPortraitOffsetY",
     "showTarget", false, true, "target")
+  CreateDragHandle(L("drag_target_threat"), groups.target, "targetThreatOffsetX", "targetThreatOffsetY",
+    "showTarget", false, false, nil, nil, true)
   CreateDragHandle(L("drag_target_of_target"), groups.tot, "totOffsetX", "totOffsetY", "showTargetTarget")
   CreateDragHandle(L("drag_tot_health_values"), groups.tot, "totHealthValuesOffsetX", "totHealthValuesOffsetY", "showTargetTarget", true, false, nil, "health")
   CreateDragHandle(L("drag_tot_power_values"), groups.tot, "totPowerValuesOffsetX", "totPowerValuesOffsetY", "showTargetTarget", true, false, nil, "power")
@@ -1636,6 +1732,7 @@ module.OnLogin = function()
   end
   frame:RegisterUnitEvent("UNIT_LEVEL", "player", "target", "targettarget")
   frame:RegisterUnitEvent("UNIT_AURA", "player", "target")
+  frame:RegisterEvent("UNIT_THREAT_SITUATION_UPDATE")
   frame:RegisterUnitEvent("UNIT_PORTRAIT_UPDATE", "player", "target", "targettarget")
   frame:RegisterUnitEvent("UNIT_FACTION", "player", "target", "targettarget")
   frame:RegisterUnitEvent("UNIT_CLASSIFICATION_CHANGED", "target", "targettarget")
@@ -1667,7 +1764,9 @@ module.OnLogin = function()
     frame:RegisterEvent(event)
   end
   frame:SetScript("OnEvent", function(_, event, unit)
-    if event == "UNIT_AURA" then
+    if event == "UNIT_THREAT_SITUATION_UPDATE" then
+      UpdateTargetThreat()
+    elseif event == "UNIT_AURA" then
       UpdateAuras()
     elseif event == "PLAYER_TARGET_CHANGED" then
       module:Update()
@@ -1683,6 +1782,7 @@ module.OnLogin = function()
         end)
       end
     elseif event == "PLAYER_REGEN_DISABLED" then
+      module:UpdatePlayer()
       module:UpdateTarget()
       module:UpdateTargetTarget()
       UpdateAuras()
@@ -1702,6 +1802,10 @@ module.OnLogin = function()
       module:PlaceTexts()
       module:Update()
     elseif event == "UNIT_TARGET" then
+      module:UpdateTargetTarget()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+      module:UpdatePlayer()
+      module:UpdateTarget()
       module:UpdateTargetTarget()
     elseif unit == "target" then
       module:UpdateTarget()

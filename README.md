@@ -1,4 +1,4 @@
-# CleanHud 1.2.0
+# CleanHud 1.2.1
 
 CleanHud bündelt Lebens- und Ressourcenanzeigen für Spieler, Begleiter und Ziele in einer frei anpassbaren HUD-Anordnung. Die Anzeigen lassen sich als Balken, geteilte Kugeln oder Bögen darstellen. Gruppen, Portraits sowie Lebens- und Ressourcenwerte können getrennt positioniert werden; Größe, Skalierung, Farben und Sichtbarkeit sind je Einheit einstellbar. CleanHud kann außerdem zugehörige Blizzard-Unitframes ausblenden.
 
@@ -14,8 +14,10 @@ CleanHud bündelt Lebens- und Ressourcenanzeigen für Spieler, Begleiter und Zie
 - Die Standard-X-Positionen sind Spieler −75, Begleiter −175, Ziel 75 und Ziel des Ziels 175; alle anderen Positionsversätze sind 0. **Zurücksetzen** stellt genau diese Positionen wieder her.
 - Balken, Kugeln und Bögen verwenden für jede Einheit denselben Gruppenmittelpunkt; die Form verändert nicht mehr den horizontalen Anker.
 - Portraits und Stufen lassen sich für Spieler, Begleiter, Ziel und Ziel des Ziels einzeln steuern. Seltene und Elite-Gegner erhalten passend eingefärbte Portraitrahmen.
+- Ein Klick auf das Begleiter- oder Ziel-des-Ziels-Portrait visiert die jeweilige Einheit an.
+- Der Bedrohungswert des Ziels wird als ganzzahliger Prozentwert am Ziel-Portrait angezeigt, sobald ein angreifbares Ziel gewaehlt ist; ohne Bedrohung betraegt der Wert 0 %. Die Anzeige kann im Bearbeitungsmodus separat verschoben und ueber X-/Y-Positionen angepasst werden.
 - Ein **+** unter dem Spieler-, Begleiter- oder Ziel-Portrait öffnet das Einheiten-Kontextmenü. Ist eines dieser Portraits ausgeblendet, bleibt der Knopf an dessen Position verfügbar. Beim Ziel des Ziels gibt es keinen Menüknopf.
-- Buffs und Debuffs am Ziel sowie Debuffs am Spieler werden mit den nativen Aura-Containern des Clients angezeigt. Bei Debuffs über Spieler- und Zielportrait zeigt der Client die verbleibende Restzeit als zentrierte Zahl ohne Einheit an. Ganze Sekunden werden aufgerundet; ab 100 Sekunden erscheint `99+`. Diese Anzeige setzt voraus, dass die Client-Version `AuraButton:SetDurationText` unterstützt.
+- Buffs und Debuffs am Ziel sowie Debuffs am Spieler werden mit den nativen Aura-Containern des Clients angezeigt. Bei Debuffs über dem Zielportrait zeigt der Client die verbleibende Restzeit zentriert mit Einheit an: Sekunden werden bis 99 aufgerundet und mit `s` dargestellt; ab 100 Sekunden erscheinen aufgerundete Minuten mit `m`. Diese Anzeige setzt voraus, dass die Client-Version `AuraButton:SetDurationText` unterstützt.
 - Die Blizzard-Debuffanzeige des Spielers wird standardmäßig ausgeblendet. In den Optionen lässt sie sich unabhängig von den Standard-Spieler- und Zielfenstern wieder einschalten.
 - Eine Vorschau für eingehende direkte Heilungen wird hinter dem aktuellen Lebenswert dargestellt. Je nach Client-Version können Heilung über Zeit und kanalisierte Heilung fehlen.
 - Chat und Questtracker haben getrennte Optionen zum automatischen Ausblenden nach fünf Sekunden ohne Mauszeigerkontakt. Der Chat wird beim Öffnen des Eingabefelds sowie bei eingehenden Flüster- und Gruppen-Nachrichten wieder eingeblendet. Das Ausblenden des Questtrackers ist im Forever-Client derzeit noch nicht zuverlässig und kann je nach Client-Verhalten ausbleiben.

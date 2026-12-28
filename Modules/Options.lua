@@ -40,6 +40,7 @@ local POSITION_KEYS = {
   targetHealthValuesOffsetX = true, targetHealthValuesOffsetY = true,
   targetPowerValuesOffsetX = true, targetPowerValuesOffsetY = true,
   targetPortraitOffsetX = true, targetPortraitOffsetY = true,
+  targetThreatOffsetX = true, targetThreatOffsetY = true,
   totOffsetX = true, totOffsetY = true,
   totValuesOffsetX = true, totValuesOffsetY = true,
   totHealthValuesOffsetX = true, totHealthValuesOffsetY = true,
@@ -632,6 +633,8 @@ function module.CreatePanel()
   AddNumber(L("target_power_values_y"), "targetPowerValuesOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("target_portrait_x"), "targetPortraitOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("target_portrait_y"), "targetPortraitOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("target_threat_x"), "targetThreatOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("target_threat_y"), "targetThreatOffsetY", -1000, 1000, "%.0f")
 
   currentSubTab = "tot"
   AddSection(L("drag_target_of_target"))
