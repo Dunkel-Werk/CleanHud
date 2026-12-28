@@ -3,6 +3,9 @@
 local german = GetLocale and GetLocale() == "deDE"
 
 local deDE = {
+  portrait_ring_svg_file_loaded = "CleanHud: Portrait-Ring-SVG ueber Dateipfad geladen.",
+  portrait_ring_svg_file_failed = "CleanHud: Portrait-Ring-SVG ueber Dateipfad nicht geladen.",
+  portrait_ring_svg_api_missing = "CleanHud: SetSVG-API fehlt; Portrait-Ring bleibt leer.",
   title = "CleanHud – Einstellungen",
   footer_credit = "Created by Dunkelwerk",
   tab_general = "Allgemein",
@@ -232,6 +235,9 @@ local deDE = {
 }
 
 local enUS = {
+  portrait_ring_svg_file_loaded = "CleanHud: portrait ring SVG loaded by file path.",
+  portrait_ring_svg_file_failed = "CleanHud: portrait ring SVG failed to load from file path.",
+  portrait_ring_svg_api_missing = "CleanHud: SetSVG API missing; portrait ring is blank.",
   title = "CleanHud – Settings",
   footer_credit = "Created by Dunkelwerk",
   tab_general = "General",

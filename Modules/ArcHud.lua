@@ -19,6 +19,7 @@ local module = {}
 local L = CleanHud.L
 
 local MEDIA = "Interface\\AddOns\\CleanHud\\media\\"
+local PORTRAIT_RING_SVG = "Interface/AddOns/CleanHud/media/portrait_ring.svg"
 local TEXTURE_SIZE = 256
 local RING_RADIUS = { outer = 124 / TEXTURE_SIZE, inner = 110 / TEXTURE_SIZE }
 local BAR_WIDTH = 22
@@ -153,6 +154,7 @@ local frame = nil
 local groups = {}
 local portraits = {}
 local portraitLayouts = {}
+local ringSVGStatusReported = false
 local clicks = {}
 local menuButtons = {}
 local clickPending = false
@@ -563,6 +565,26 @@ local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferL
   end
 end
 
+local function LoadPortraitRing(ring)
+  local svgSetMethod = ring.SetSVG
+  local statusKey
+  if svgSetMethod then
+    local ok, success = pcall(svgSetMethod, ring, PORTRAIT_RING_SVG)
+    if ok and success == true then
+      statusKey = "portrait_ring_svg_file_loaded"
+    else
+      statusKey = "portrait_ring_svg_file_failed"
+    end
+  else
+    statusKey = "portrait_ring_svg_api_missing"
+  end
+
+  if not ringSVGStatusReported then
+    ringSVGStatusReported = true
+    print(L(statusKey))
+  end
+end
+
 -- Rundes Portrait mit Rahmen und Stufenanzeige; die Groesse ist frei waehlbar.
 local function CreatePortrait(parent, prefix, holderSize)
   local holder = CreateFrame("Frame", "CleanHud" .. prefix .. "Portrait", parent)
@@ -572,8 +594,8 @@ local function CreatePortrait(parent, prefix, holderSize)
   portrait:SetPoint("CENTER")
   portrait:SetSize(holderSize - 6, holderSize - 6)
   local ring = holder:CreateTexture(nil, "OVERLAY")
-  ring:SetAllPoints()
-  ring:SetTexture(MEDIA .. "portrait_ring")
+  ring:SetAllPoints(portrait)
+  LoadPortraitRing(ring)
   local laurel = holder:CreateTexture(nil, "OVERLAY", nil, 7)
   laurel:SetPoint("CENTER")
   laurel:SetSize(holderSize * 1.5, holderSize * 1.5)
