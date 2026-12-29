@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.2
+
+### Fixed
+
+- Chat and quest tracker no longer fade while Blizzard's Edit Mode is open, and CleanHud no longer attaches mouse scripts to the quest tracker, which made it flicker and hard to move there.
+
 ## 1.3.1
 
 ### Added

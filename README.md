@@ -1,4 +1,4 @@
-# CleanHud 1.3.1
+# CleanHud 1.3.2
 
 Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanzeigen für Spieler, Begleiter, Ziel und Ziel des Ziels als Balken, geteilte Kugeln oder Bögen.
 
@@ -34,7 +34,7 @@ Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanz
 ### Blizzard-Oberfläche
 
 - Spieler- und Zielfenster (Standard: sichtbar) sowie die Debuffanzeige des Spielers (Standard: ausgeblendet) sind getrennt ausblendbar, solange das HUD eingeschaltet ist.
-- Chat und Questtracker blenden nach fünf Sekunden ohne Mauskontakt aus (Standard: an, getrennt abschaltbar). Der Chat erscheint beim Schreiben sowie bei Flüster-, Gruppen- (auch Schlachtzug und Instanz) und Gildennachrichten (auch Offizierschat) wieder.
+- Chat und Questtracker blenden nach fünf Sekunden ohne Mauskontakt aus (Standard: an, getrennt abschaltbar). Der Chat erscheint beim Schreiben sowie bei Flüster-, Gruppen- (auch Schlachtzug und Instanz) und Gildennachrichten (auch Offizierschat) wieder. Im Bearbeitungsmodus von Blizzard bleiben beide sichtbar.
 - Schmale Rahmen für Minimap und Minimap-Knöpfe (Standard: an, unabhängig vom HUD). Die Nordmarkierung bleibt nur bei mitdrehender Minimap. Addon-Knöpfe werden am üblichen Rahmen (`MiniMap-TrackingBorder`) erkannt, anders gestaltete bleiben unverändert. Lädt eine SVG nicht, bleibt der Originalrahmen.
 - Rahmen von Lupe, Zonenname, Kalender und Addon-Zähler über der Minimap ausblendbar (Standard: ausgeblendet, unabhängig vom HUD).
 - Schmale Rahmen für Taschenleiste und Menüband (Standard: an, unabhängig vom HUD). Außenrahmen und Trennstriche der Leisten entfallen; offene Taschen und Fenster sind golden umrandet.

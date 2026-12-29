@@ -115,8 +115,6 @@ local function EnsureFadeController(key, frame, extraFrames)
       factor = 1,
       lastActivity = GetTime(),
       wasVisible = shown,
-      hoverCount = 0,
-      hoverHooked = {},
       editing = false,
     }
     fadeControllerByKey[key] = controller
@@ -126,7 +124,6 @@ local function EnsureFadeController(key, frame, extraFrames)
         controller.lastActivity = GetTime()
       end)
       pcall(frame.HookScript, frame, "OnHide", function()
-        controller.hoverCount = 0
         controller.lastActivity = GetTime()
       end)
     end
@@ -142,28 +139,29 @@ local function EnsureFadeController(key, frame, extraFrames)
   return controller
 end
 
-local function HookQuestHoverTree(controller, frame)
-  if not frame then return end
-  if not controller.hoverHooked[frame] and frame.HookScript then
-    controller.hoverHooked[frame] = true
-    pcall(frame.HookScript, frame, "OnEnter", function()
-      controller.hoverCount = controller.hoverCount + 1
-      controller.lastActivity = GetTime()
-    end)
-    pcall(frame.HookScript, frame, "OnLeave", function()
-      controller.hoverCount = math.max(0, controller.hoverCount - 1)
-      if controller.hoverCount == 0 then controller.lastActivity = GetTime() end
-    end)
-  end
-  if frame.GetChildren then
-    local function HookChildren(...)
-      for index = 1, select("#", ...) do
-        local child = select(index, ...)
-        HookQuestHoverTree(controller, child)
-      end
-    end
-    pcall(function() HookChildren(frame:GetChildren()) end)
-  end
+-- Der Bearbeitungsmodus braucht dauerhaft sichtbare Fenster.
+local function IsEditModeActive()
+  local manager = _G.EditModeManagerFrame
+  if not manager or not manager.IsEditModeActive then return false end
+  local ok, active = pcall(manager.IsEditModeActive, manager)
+  return ok and active == true
+end
+
+local function IsFrameHovered(frame)
+  if not frame or not frame.IsVisible or not frame.IsMouseOver then return false end
+  local ok, hovered = pcall(function()
+    return frame:IsVisible() and frame:IsMouseOver()
+  end)
+  return ok and hovered == true
+end
+
+-- Mauskontakt nur abfragen, keine Skripte an die Unterelemente haengen: Ein
+-- OnEnter-Skript macht jedes Element mausaktiv, sodass es dem Auswahlfeld des
+-- Bearbeitungsmodus die Maus wegnehmen kann.
+-- Der Tracker selbst reicht weit unter seinen Inhalt, NineSlice umfasst nur diesen.
+local function IsQuestTrackerHovered(tracker)
+  if not tracker.NineSlice then return IsFrameHovered(tracker) end
+  return IsFrameHovered(tracker.NineSlice) or IsFrameHovered(tracker.Header)
 end
 
 -- Blizzard blendet die Tabs je nach Auswahl, Meldung und Mauskontakt selbst.
@@ -205,8 +203,7 @@ local function ScanFadeWindows()
   for _, name in ipairs({ "ObjectiveTrackerFrame", "QuestWatchFrame", "WatchFrame" }) do
     local candidate = _G[name]
     if candidate then
-      local controller = EnsureFadeController("questTracker_" .. name, candidate)
-      HookQuestHoverTree(controller, candidate)
+      EnsureFadeController("questTracker_" .. name, candidate)
     end
   end
 end
@@ -259,6 +256,7 @@ local function UpdateFadeWindows(elapsed)
   fadeUpdateElapsed = 0
 
   local now = GetTime()
+  local editModeActive = IsEditModeActive()
   local activeEditBox
   if ChatEdit_GetActiveWindow then
     local activeOK, activeWindow = pcall(ChatEdit_GetActiveWindow)
@@ -282,7 +280,7 @@ local function UpdateFadeWindows(elapsed)
         controller.lastActivity = now
       end
       controller.wasVisible = visible
-      local hovered = controller.kind == "quest" and controller.hoverCount > 0
+      local hovered = controller.kind == "quest" and IsQuestTrackerHovered(controller.root)
       if controller.kind == "chat" and (visible or controller.docked) then
         local editing = chatControllerByEditBox[activeEditBox] == controller
         if editing then
@@ -321,6 +319,11 @@ local function UpdateFadeWindows(elapsed)
       if controller.docked then
         hovered = dockHovered
         controller.lastActivity = dockActivity
+      end
+      if editModeActive then
+        -- Sofort voll einblenden; nach dem Verlassen beginnt die Wartezeit neu.
+        controller.factor = 1
+        controller.lastActivity = now
       end
       local target = (hovered or now - controller.lastActivity < FADE_DELAY) and 1 or 0
       local step = elapsed / FADE_DURATION
