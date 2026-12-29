@@ -11,8 +11,29 @@ local defaults = {
   hideDebuffFrame = true,
   fadeChat = true,
   fadeQuestTracker = true,
+  thinMinimapBorder = true,
+  hideMinimapHeaderBorders = true,
+  thinBarBorders = true,
+  thinActionBarBorders = true,
+  thinStatusBarBorders = true,
+  thinChatBorder = true,
+  resizableChat = true,
+  useBorderColor = false,
+  borderColor = { r = 0.502, g = 0.490, b = 0.439 },
   debugMode = false,
 }
+
+---Liefert die Farbe der schmalen Rahmen: eigene Farbe oder das Grau des HUD-Rahmens.
+---@return number red
+---@return number green
+---@return number blue
+function CleanHud.GetBorderColor()
+  local color = defaults.borderColor
+  if CleanHudDB and CleanHudDB.useBorderColor == true and CleanHudDB.borderColor then
+    color = CleanHudDB.borderColor
+  end
+  return color.r, color.g, color.b
+end
 
 local DEBUG_LOG_LIMIT = 500
 CleanHud.DebugMessages = {}

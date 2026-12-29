@@ -31,6 +31,20 @@
         "UIDropDownMenu_CreateInfo",
         "ToggleDropDownMenu",
         "SecureUnitButton_OnLoad",
-        "ChatEdit_GetActiveWindow"
+        "ChatEdit_GetActiveWindow",
+        "MinimapBackdrop",
+        "MinimapCluster",
+        "ChatFrameUtil",
+        "GridLayoutUtil",
+        "InputUtil",
+        "EditModeManagerFrame",
+        "GenerateClosure",
+        "StanceBar",
+        "PetActionBar",
+        "PossessActionBar",
+        "ACTION_BUTTON_SHOW_GRID_REASON_EVENT",
+        "KeybindFrames_InQuickKeybindMode",
+        "ACTION_BUTTON_SHOW_GRID_REASON_SPELLCOLLECTION",
+        "PixelUtil"
     ]
 }

@@ -1,81 +1,239 @@
 # CleanHud
 
-CleanHud puts the health and resource displays for your player, pet, target, and target of target close to the center of the action. Choose a visual style to suit your setup: slim vertical bars, split spheres, or curved radial arcs. Each style can share the same unit layout, so you can change the look without having to reposition every unit from scratch.
+CleanHud puts the health and resource displays for your player, pet, target, and target of target close to the center of the action. Choose a visual style to suit your setup: slim vertical bars, split spheres, or curved radial arcs. Each style comes with its own default layout and remembers your size and positions, so you can switch the look without having to reposition every unit from scratch.
 
 The examples show the same HUD arrangement in all three styles. Portraits and levels identify each unit, while health and resource values sit beside their matching displays. Choose the compact bar layout, the rounded split sphere, or the arc layout to frame the center of your screen without relying on the default unit frames.
 
+## Contents
+
+*   [Features](#features)
+*   [Thin borders for the default interface](#thin-borders-for-the-default-interface)
+*   [The three display styles](#the-three-display-styles)
+*   [Commands](#commands)
+*   [Changelog](#changelog)
+*   [Deutsche Beschreibung](#cleanhud-deutsch)
+
 ## Features
 
-- Three display styles: slim vertical bars, split spheres, and radial arcs.
-- Adjustable size, scale, and opacity.
-- Move unit groups, portraits, health values, and resource values independently for each unit, with a live preview while you arrange them.
-- Optional health and resource values shown as numbers, percentages, or both.
-- Optional portraits and levels, plus unit menu buttons, native aura displays, and a target threat percentage.
-- Incoming direct heals shown behind the current health value.
-- Vector graphics for clean edges at different scales.
-- Custom health and resource colors. Using a custom health color disables the automatic red low-health coloring.
-- One-click reset to the default positions.
-- Options to hide the Blizzard player and target frames and the player debuff display.
-- Optional chat and quest tracker fading.
-- English and German settings, plus a minimap button for quick access.
-- Designed for the client's protected health and resource values; the addon passes them to supported display APIs without arithmetic in Lua.
+*   Three display styles: slim vertical bars, split spheres, and radial arcs.
+*   Base size and HUD scale adjustable with sliders, plus opacity in combat, with a target, and at rest.
+*   Move unit groups, portraits, health values, and resource values independently, by entering values or with drag handles. A continuous preview helps while the Position tab is open.
+*   Size and positions are stored separately for each style. A one-click reset restores the defaults of the active style.
+*   Optional health and resource values shown as numbers, percentages, or both.
+*   Incoming direct heals shown behind the current health value.
+*   Optional portraits, levels, context menu buttons, and native aura displays. Rare and elite units get a colored ring with a laurel wreath.
+*   Target threat percentage that can be positioned independently.
+*   Custom colors for health, resources, and the borders and scale marks of the displays. Using a custom health color disables the automatic red low-health coloring.
+*   Vector graphics for clean edges at different scales.
+*   Options to hide the Blizzard player and target frames and the player debuff display.
+*   Optional chat and quest tracker fading. The chat reappears for whisper, group, and guild messages.
+*   Chat windows can be resized up to the size of the screen.
+*   English and German settings, plus a minimap button for quick access.
+*   Designed for the client's protected health and resource values; the addon passes them to supported display APIs without arithmetic in Lua.
+
+## Thin borders for the default interface
+
+CleanHud can replace the borders of the default interface with thin ones that match the HUD. These options are enabled by default, can be turned off in the settings, and also work while the HUD itself is turned off.
+
+*   Minimap and minimap buttons
+*   Bag bar and menu bar, with open bags and windows marked in gold
+*   Action, pet, and stance bars
+*   Experience and reputation bars
+*   Chat input box
+*   Borders of the tracking button, zone name, calendar, and addon counter above the minimap can be hidden
+
+All thin borders share one color. The default is gray, and you can pick your own in the settings.
 
 ## The three display styles
 
-- **Bars:** A compact vertical layout with separate health and resource bars. Percentage marks help show progress at a glance.
-- **Split spheres:** Health and resource share one round display, with each value filling one half. A soft highlight follows the sun and moon based on the server time.
-- **Radial arcs:** Curved health and resource tracks sit next to each unit's portrait and value labels.
+*   **Bars:** A compact vertical layout with separate health and resource bars.
+*   **Split spheres:** Health and resource share one round display, with each value filling one half and a divider line between them. The highlight follows the sun and moon based on the server time.
+*   **Radial arcs:** Curved health and resource tracks sit around each unit's portrait and value labels.
+
+All three styles have marks at 25, 50, and 75 percent to show progress at a glance.
+
+![](https://media.forgecdn.net/attachments/description/1889794/description_0959e459-a07d-4cb8-89e6-5083d9f0a397.png)
 
 Portraits, levels, and value labels can be moved independently of the main unit displays, so the layout can be tuned to the available space around your character.
 
 ## Commands
 
-- `/cleanhud options` — open settings
-- `/cleanhud toggle` — show or hide the HUD
-- `/cleanhud preview` — show preview values
-- `/cleanhud size <n>` — set the base size (100 to 500)
-- `/cleanhud reset` — restore all HUD settings to their defaults, including positions, size, colors, visibility, and calibration
-- `/cleanhud calib left|right start|finish|reverse <value>` — adjust arc calibration
-- `/cleanhud calib reset` — restore arc calibration defaults
+*   `/cleanhud options` — open or close the settings
+*   `/cleanhud toggle` — turn the HUD on or off
+*   `/cleanhud preview` — show preview values
+*   `/cleanhud size <n>` — set the base size (100 to 500)
+*   `/cleanhud reset` — restore all HUD settings to their defaults, including positions, size, colors, and calibration
+*   `/cleanhud calib left|right start|finish|reverse <value>` — adjust arc calibration
+*   `/cleanhud calib reset` — restore arc calibration defaults
 
----
+***
+
+# Changelog
+
+## 1.3.1
+
+### Added
+
+*   Optional thin border for the chat input box, enabled by default. It uses the shared color of the thin borders.
+*   Chat windows can be resized up to the size of the screen with a grip that appears on mouse hover. Right-click the grip to restore the Edit Mode size.
+
+### Changed
+
+*   The faded chat now also reappears when guild or officer messages arrive.
+*   Choosing a health or resource color now only recolors the displays instead of rebuilding the entire HUD on every step.
+*   Settings that apply to all display styles are no longer labeled as arcs.
+*   Unified the wording of the German settings texts.
+*   Removed unused images from the download.
+
+### Fixed
+
+*   An open settings window did not reflect changes made with slash commands.
+*   Pressing Enter in a number field rebuilt the HUD twice, and leaving an unchanged field rebuilt it as well.
+*   The target-of-target portrait tooltips mentioned a menu button that does not exist.
+
+## 1.3.0
+
+### Added
+
+*   Divider line between the two halves of the spheres, matching the border color.
+*   Optional thin borders for the minimap and its buttons, enabled by default.
+*   Option to hide the borders of the tracking button, zone name, calendar, and addon counter above the minimap, enabled by default.
+*   Optional thin borders for the bag bar and the menu bar, enabled by default. Open bags and windows are marked in gold.
+*   Optional thin borders for the action, pet, and stance bars, and for the experience and reputation bars, enabled by default.
+*   Custom color shared by all thin borders; the default is the gray of the sphere border.
+*   Custom color for the borders and scale marks of the health and resource displays, separate from the thin borders.
+*   Sliders for the HUD scale, with a live preview while dragging, and the base size.
+*   Continuous preview with fixed values while the Position tab of the settings window is open.
+*   Sphere highlight that follows the sun and moon based on the server time.
+*   Scale marks at 25, 50, and 75 percent on the arcs.
+*   Opt-in debug mode with a window for copying up to 500 messages.
+*   `THIRD_PARTY_LICENSES.txt` with the license notices for third-party code.
+
+### Changed
+
+*   Size and positions are now stored separately for each display style, and each style has its own defaults.
+*   The default base size is now 150 and the default HUD scale 1.5. Saved settings are kept.
+*   The position reset now restores the default size and positions of the active style only.
+*   Converted bars, spheres, arcs, portrait rings, and the laurel wreath to SVG for clean edges at different scales. Failed SVG files are retried up to three times.
+*   Replaced the logo and minimap textures with PNG files and removed all TGA textures.
+*   Matched the arc border, background, and scale mark colors to the bars, and aligned the sphere scale marks with the fill level.
+*   Portrait rings now surround the portrait, and the laurel wreath of rare and elite units sits directly on the ring.
+*   `/cleanhud preview` now shows incoming healing and placeholder portraits, and respects hidden displays.
+*   `/cleanhud size` is limited to the 100–500 range used in the settings.
+
+### Fixed
+
+*   Tabs of docked chat windows stayed hidden after the chat faded back in, and chat tabs did not brighten on mouse hover.
+*   Unit menu buttons could block showing or hiding displays in combat.
+*   Portrait click area changes made in combat were not applied when combat ended.
+*   Portrait click areas were misplaced at scales other than 1 and for the target of target in the arc style.
+*   The target of target was placed too far from the target by default in the arc style. Saved positions still at the old default are updated.
+*   Combat opacity and the pet's idle fade did not update when combat started or ended.
+*   The pet display stayed translucent after opening the settings without a pet.
+*   Hidden Blizzard frames stayed hidden while the HUD was turned off.
+*   Custom health colors turned red below 25 percent health.
+*   Player and pet units without a resource showed an empty resource display.
+*   Arcs did not update when the fallback for protected target values was used.
+*   `/cleanhud calib` stored invalid values and rejected `reverse false`; invalid saved values are now reset.
+
+## 1.2.1
+
+*   Made left-clicking the pet and target-of-target portraits target the corresponding unit.
+*   Updated target debuff duration labels to show seconds with `s` through 99 seconds and rounded-up whole minutes with `m` from 100 seconds.
+*   Added a target threat percentage display that can be positioned independently.
+*   Added remaining-duration text to player and target debuff icons when supported by the client.
+*   Added separate options to fade the chat and quest tracker after five seconds without mouse hover; chat reappears when opened or when whisper and group messages arrive.
+*   Added incoming direct-heal previews behind the current health value.
+
+## 1.2.0
+
+*   Added three display styles: bars, split spheres, and radial arcs.
+*   Added independent positioning for health values, resource values, portraits, and unit groups.
+*   Added editable size and scale ranges, custom health and resource colors, and position reset defaults.
+*   Added health and resource scale marks to bars and spheres, matching the arc display.
+*   Added unit portraits, levels, context menu buttons, and native aura containers.
+*   Added options for hiding Blizzard unit frames, the player debuff display, chat, and the quest tracker.
+*   Standardized slash commands under `/cleanhud`; removed the `/chud` and `/chudarc` aliases.
+*   Placed drag handle labels below the settings window in the frame hierarchy.
+
+## 1.1.0
+
+*   Added configurable HUD positioning and controls for size, scale, and opacity.
+*   Added a settings window with German and English text and a minimap button.
+*   Added position reset controls and separate positioning for health and resource values.
+*   Added bars and split spheres alongside the radial display, with scale marks and matching outlines.
+*   Added configurable colors and per-unit display options.
+
+## 1.0.0
+
+*   Initial release of CleanHud for World of Warcraft: Forever (Interface 16001).
+*   Added radial health and resource displays for the player, pet, target, and target of target.
+*   Added numeric displays, portraits, and options to hide selected Blizzard unit frames.
+*   Added support for the client's protected health and resource values.
+
+***
 
 # CleanHud (Deutsch)
 
-CleanHud bringt die Lebens- und Ressourcenanzeigen für Spieler, Begleiter, Ziel und Ziel des Ziels nah an das Kampfgeschehen. Wähle die passende Darstellung: schmale senkrechte Balken, geteilte Kugeln oder geschwungene Bögen. Alle Formen können dieselbe Anordnung der Einheiten verwenden; beim Wechsel der Form musst du die Einheiten also nicht von Grund auf neu positionieren.
+CleanHud bringt die Lebens- und Ressourcenanzeigen für Spieler, Begleiter, Ziel und Ziel des Ziels nah an das Kampfgeschehen. Wähle die passende Darstellung: schmale senkrechte Balken, geteilte Kugeln oder geschwungene Bögen. Jede Form bringt ein eigenes Standardlayout mit und merkt sich Größe und Positionen; beim Wechsel der Form musst du die Einheiten also nicht von Grund auf neu positionieren.
 
-Die Beispiele zeigen dieselbe HUD-Anordnung in allen drei Formen. Portraits und Stufen machen die Einheiten erkennbar, Lebens- und Ressourcenwerte stehen jeweils neben ihrer Anzeige. Wähle die kompakte Balkenansicht, die runde geteilte Kugel oder die Bogenansicht, die die Bildschirmmitte einrahmt, ganz ohne die Standard-Einheitenfenster.
+Die Beispiele zeigen dieselbe HUD-Anordnung in allen drei Formen. Portraits und Stufen machen die Einheiten erkennbar, Lebens- und Ressourcenwerte stehen jeweils neben ihrer Anzeige. Wähle die kompakte Balkenansicht, die runde geteilte Kugel oder die Bogenansicht, die den Bildschirmmittelpunkt einrahmt und unabhängig von den Standard-Einheitenfenstern funktioniert.
+
+## Inhalt
+
+*   [Funktionen](#funktionen)
+*   [Schmale Rahmen für die Standardoberfläche](#schmale-rahmen-für-die-standardoberfläche)
+*   [Die drei Darstellungsformen](#die-drei-darstellungsformen)
+*   [Befehle](#befehle)
+*   [Changelog (Englisch)](#changelog)
 
 ## Funktionen
 
-- Drei Darstellungsformen: schmale senkrechte Balken, geteilte Kugeln und Bögen.
-- Einstellbare Größe, Skalierung und Deckkraft.
-- Gruppen, Portraits, Lebenswerte und Ressourcenwerte je Einheit getrennt verschieben, mit Live-Vorschau beim Anordnen.
-- Werte optional als Zahlen, Prozent oder beides anzeigen.
-- Optionale Portraits und Stufen, dazu Menüknöpfe, native Aura-Anzeigen und der Bedrohungswert des Ziels in Prozent.
-- Eingehende direkte Heilung wird hinter dem aktuellen Lebenswert angezeigt.
-- Vektorgrafiken für saubere Kanten bei unterschiedlicher Skalierung.
-- Eigene Lebens- und Ressourcenfarben. Eine eigene Lebensfarbe deaktiviert die automatische Rotfärbung bei niedrigem Lebensstand.
-- Standardpositionen mit einem Klick wiederherstellen.
-- Optionen zum Ausblenden der Blizzard-Spieler- und Zielfenster sowie der Debuffanzeige des Spielers.
-- Chat und Questtracker lassen sich bei Nichtbenutzung automatisch ausblenden.
-- Deutsche und englische Einstellungen sowie eine Minimap-Schaltfläche für den schnellen Zugriff.
-- Für geschützte Lebens- und Ressourcenwerte des Clients ausgelegt; das Addon reicht sie ohne Lua-Berechnungen an unterstützte Anzeige-APIs weiter.
+*   Drei Darstellungsformen: schmale senkrechte Balken, geteilte Kugeln und Bögen.
+*   Grundgröße und HUD-Skalierung per Schieberegler, dazu die Deckkraft im Kampf, mit Ziel und in Ruhe.
+*   Einheiten-Gruppen, Portraits, Lebenswerte und Ressourcenwerte getrennt verschieben, per Zahleneingabe oder mit Ziehgriffen. Eine durchgehende Vorschau hilft, solange der Tab „Position“ offen ist.
+*   Größe und Positionen werden je Form gespeichert. Ein Klick stellt die Standardwerte der aktiven Form wieder her.
+*   Werte optional als Zahlen, Prozent oder beides anzeigen.
+*   Eingehende direkte Heilung erscheint hinter dem aktuellen Lebenswert.
+*   Optionale Portraits, Stufen, Kontextmenüknöpfe und native Aura-Anzeigen. Seltene und Elite-Gegner erhalten einen farbigen Ring mit Lorbeerkranz.
+*   Bedrohung des Ziels in Prozent, unabhängig positionierbar.
+*   Eigene Farben für Leben, Ressourcen sowie Rahmen und Markierungen der Anzeigen. Eine eigene Lebensfarbe deaktiviert die automatische Rotfärbung bei niedrigem Lebensstand.
+*   Vektorgrafiken für saubere Kanten bei unterschiedlicher Skalierung.
+*   Optionen zum Ausblenden der Blizzard-Spieler- und Zielfenster sowie der Debuffanzeige des Spielers.
+*   Chat und Questtracker lassen sich bei Nichtbenutzung automatisch ausblenden. Bei Flüster-, Gruppen- und Gildennachrichten erscheint der Chat wieder.
+*   Chatfenster lassen sich bis auf Bildschirmgröße vergrößern.
+*   Deutsche und englische Einstellungen sowie eine Minimap-Schaltfläche für den schnellen Zugriff.
+*   Für geschützte Lebens- und Ressourcenwerte des Clients ausgelegt; das Addon reicht sie ohne Lua-Berechnungen an unterstützte Anzeige-APIs weiter.
+
+## Schmale Rahmen für die Standardoberfläche
+
+CleanHud kann die Rahmen der Standardoberfläche durch schmale Rahmen passend zum HUD ersetzen. Diese Optionen sind standardmäßig aktiv, lassen sich in den Einstellungen abschalten und wirken auch bei ausgeschaltetem HUD.
+
+*   Minimap und Minimap-Knöpfe
+*   Taschenleiste und Menüband; offene Taschen und Fenster werden golden markiert
+*   Aktions-, Begleiter- und Haltungsleisten
+*   Erfahrungs- und Rufleiste
+*   Chat-Eingabefeld
+*   Die Rahmen von Lupe, Zonenname, Kalender und Addon-Zähler über der Minimap lassen sich ausblenden
+
+Alle schmalen Rahmen haben eine gemeinsame Farbe. Standard ist Grau; in den Einstellungen kannst du eine eigene wählen.
 
 ## Die drei Darstellungsformen
 
-- **Balken:** Eine kompakte senkrechte Ansicht mit getrennten Lebens- und Ressourcenbalken. Prozentmarkierungen zeigen den Fortschritt auf einen Blick.
-- **Geteilte Kugeln:** Leben und Ressource teilen sich eine runde Anzeige; jeder Wert füllt eine Hälfte. Ein weicher Glanz folgt nach Serverzeit dem Lauf von Sonne und Mond.
-- **Bögen:** Geschwungene Lebens- und Ressourcenanzeigen liegen neben Portrait und Werteanzeigen der jeweiligen Einheit.
+*   **Balken:** Eine kompakte senkrechte Ansicht mit getrennten Lebens- und Ressourcenbalken.
+*   **Geteilte Kugeln:** Leben und Ressource teilen sich eine runde Anzeige; jeder Wert füllt eine Hälfte, dazwischen liegt eine Trennlinie. Der Glanz folgt nach Serverzeit dem Stand von Sonne und Mond.
+*   **Bögen:** Geschwungene Lebens- und Ressourcenkonturen liegen neben Portrait und Werteanzeigen der jeweiligen Einheit.
+
+Alle drei Formen haben Markierungen bei 25, 50 und 75 Prozent, die den Fortschritt auf einen Blick zeigen.
 
 Portraits, Stufen und Werte lassen sich unabhängig von den Einheitenanzeigen verschieben. So kannst du die Anordnung an den freien Platz um deinen Charakter anpassen.
 
 ## Befehle
 
-- `/cleanhud options` – Einstellungen öffnen
-- `/cleanhud toggle` – HUD ein- oder ausschalten
-- `/cleanhud preview` – Vorschauwerte anzeigen
-- `/cleanhud size <n>` – Grundgröße einstellen (100 bis 500)
-- `/cleanhud reset` – alle HUD-Einstellungen zurücksetzen, einschließlich Positionen, Größe, Farben, Sichtbarkeit und Kalibrierung
-- `/cleanhud calib left|right start|finish|reverse <wert>` – Bogenkalibrierung ändern
-- `/cleanhud calib reset` – Standardkalibrierung wiederherstellen
+*   `/cleanhud options` – Einstellungen öffnen oder schließen
+*   `/cleanhud toggle` – HUD ein- oder ausschalten
+*   `/cleanhud preview` – Vorschauwerte anzeigen
+*   `/cleanhud size <n>` – Grundgröße einstellen (100 bis 500)
+*   `/cleanhud reset` – alle HUD-Einstellungen zurücksetzen, einschließlich Positionen, Größe, Farben und Kalibrierung
+*   `/cleanhud calib left|right start|finish|reverse <wert>` – Bogenkalibrierung ändern
+*   `/cleanhud calib reset` – Standardkalibrierung wiederherstellen

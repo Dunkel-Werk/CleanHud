@@ -1,4 +1,4 @@
-# CleanHud 1.3.0
+# CleanHud 1.3.1
 
 Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanzeigen für Spieler, Begleiter, Ziel und Ziel des Ziels als Balken, geteilte Kugeln oder Bögen.
 
@@ -22,17 +22,26 @@ Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanz
 
 ### Einstellungen
 
-- Global: Größe 100 bis 500 (Standard 250), Skalierung 1 bis 5 (Standard 1), Farben und Deckkraft (im Kampf, mit Ziel, in Ruhe).
+- Größe und Positionen gelten je Form. Beim ersten Wechsel gilt der Standard der Form, danach das zuletzt genutzte Layout.
+- Global: Größe 100 bis 500 (Standard 150), Skalierung 1 bis 5 (Standard 1,5), beide per Schieberegler oder Eingabe, Farben und Deckkraft (im Kampf, mit Ziel, in Ruhe).
 - Eine eigene Lebensfarbe schaltet die Rotfärbung bei niedrigem Leben ab.
+- Farbe von Rahmen und Skalenmarkierungen der Lebens- und Ressourcenanzeigen wählbar (Tab „Farben“, Standard: graue Rahmen, helle durchscheinende Markierungen), gemeinsam für alle Einheiten und Formen. Portraitrahmen bleiben unverändert.
 - Positionen je Einheit: Gruppe, Lebenswert, Ressourcenwert, Portrait und die Bedrohung des Ziels, per X/Y-Wert oder mit Ziehgriffen bei geöffnetem Einstellungsfenster. Stufe, Menüknopf und Auren folgen dem Portrait.
-- **Zurücksetzen** im Tab „Position“: X-Werte Spieler −75, Begleiter −175, Ziel 75, Ziel des Ziels 175; alle übrigen Versätze 0.
+- **Zurücksetzen** im Tab „Position“ betrifft nur die aktive Form: Standardgröße, X-Werte Spieler −75, Begleiter −175, Ziel 75, Ziel des Ziels 175 (Bögen: 50); alle übrigen Versätze 0.
 - Im Tab „Position“ zeigt das HUD durchgehend feste Vorschauwerte, **auch im Kampf**. Ohne passende Einheit dient das Spielerportrait als Platzhalter; ausgeblendete Elemente bleiben ausgeblendet.
 - Oberfläche auf Deutsch und Englisch.
 
 ### Blizzard-Oberfläche
 
 - Spieler- und Zielfenster (Standard: sichtbar) sowie die Debuffanzeige des Spielers (Standard: ausgeblendet) sind getrennt ausblendbar, solange das HUD eingeschaltet ist.
-- Chat und Questtracker blenden nach fünf Sekunden ohne Mauskontakt aus (Standard: an, getrennt abschaltbar). Der Chat erscheint beim Schreiben sowie bei Flüster- und Gruppennachrichten wieder.
+- Chat und Questtracker blenden nach fünf Sekunden ohne Mauskontakt aus (Standard: an, getrennt abschaltbar). Der Chat erscheint beim Schreiben sowie bei Flüster-, Gruppen- (auch Schlachtzug und Instanz) und Gildennachrichten (auch Offizierschat) wieder.
+- Schmale Rahmen für Minimap und Minimap-Knöpfe (Standard: an, unabhängig vom HUD). Die Nordmarkierung bleibt nur bei mitdrehender Minimap. Addon-Knöpfe werden am üblichen Rahmen (`MiniMap-TrackingBorder`) erkannt, anders gestaltete bleiben unverändert. Lädt eine SVG nicht, bleibt der Originalrahmen.
+- Rahmen von Lupe, Zonenname, Kalender und Addon-Zähler über der Minimap ausblendbar (Standard: ausgeblendet, unabhängig vom HUD).
+- Schmale Rahmen für Taschenleiste und Menüband (Standard: an, unabhängig vom HUD). Außenrahmen und Trennstriche der Leisten entfallen; offene Taschen und Fenster sind golden umrandet.
+- Schmale Rahmen für Aktions-, Begleiter- und Haltungsleisten sowie, getrennt schaltbar, für Erfahrungs- und Rufleiste (Standard: an, unabhängig vom HUD). Außenrahmen und Trennstriche der Hauptleiste entfallen. Markierungen beim Drücken, Überfahren und für aktive Fähigkeiten bleiben von Blizzard. Nicht erfasst: Greifen, Zauberbalken, ausklappende Zauberauswahl und Leisten anderer Addons.
+- Schmaler Rahmen für das Chat-Eingabefeld (Standard: an, unabhängig vom HUD). Die Ecken sind gerade, weil das Feld kein festes Seitenverhältnis hat. Der Kanal ist nur noch an Text und Textfarbe erkennbar, nicht mehr an der Rahmenfarbe. Das Chatfenster behält den Originalrahmen.
+- Chatfenster bis Bildschirmgröße vergrößerbar (Standard: an; Blizzard: höchstens 800 × 800): Griff bei Mauskontakt an der Ecke gegenüber dem Anker, Rechtsklick stellt die Größe des Bearbeitungsmodus wieder her. Eine Größenänderung im Bearbeitungsmodus ersetzt die eigene Größe. Abgedockte Fenster nutzen Blizzards Griff und müssen dafür entsperrt sein.
+- Farbe aller schmalen Rahmen gemeinsam wählbar (Tab „Farben“, Standard: Grau wie bei den HUD-Rahmen), getrennt von der Farbe der HUD-Rahmen. Die goldene Markierung bleibt unverändert.
 
 ## Befehle
 
@@ -61,7 +70,9 @@ Die Einstellungen öffnen sich auch über die Minimap-Schaltfläche.
 ## Grafiken bearbeiten
 
 - HUD-Elemente sind SVG-Dateien, Logos und Minimap-Hintergrund PNG-Dateien. PNG braucht Zweierpotenz-Maße und im Pfad die Endung `.png`.
-- Rahmen und Markierungen der Kugeln und Bögen, Glanz und Lorbeerkranz nutzen `VectorGraphics` (Bildschirmauflösung), ersatzweise normale SVG-Texturen. `VectorGraphics` kann nicht radial füllen; der Rahmen verdeckt deshalb die gröberen Kanten der Füllung.
+- Vom Addon nicht genutzte PNG-Dateien (z. B. das CurseForge-Projektbild) liegen im Projektordner statt in `media/`; `Create-Zip.bat` lässt sie aus.
+- Rahmen (`*_rim*.svg`) und Skalenmarkierungen (`*_marks*.svg`) sind weiß und werden per Lua eingefärbt; sie liegen getrennt, weil ihre Standardfarben verschieden sind.
+- Rahmen, Markierungen, Glanz und Lorbeerkranz nutzen `VectorGraphics` (Bildschirmauflösung), ersatzweise normale SVG-Texturen. `VectorGraphics` kann nicht radial füllen; der Rahmen verdeckt deshalb die gröberen Kanten der Füllung.
 - Der SVG-Parser des Clients unterstützt nur einen Teil von SVG 1.1:
   - Kein Pfadbefehl `A`; Rundungen als Bézierkurven (`C`) anlegen.
   - Kein `<use>`, `<defs>` und `<style>`.

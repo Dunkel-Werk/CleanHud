@@ -1,9 +1,38 @@
 # Changelog
 
+## 1.3.1
+
+### Added
+
+- Optional thin border for the chat input box, enabled by default. It uses the shared color of the thin borders.
+- Chat windows can be resized up to the size of the screen with a grip that appears on mouse hover. Right-click the grip to restore the Edit Mode size.
+
+### Changed
+
+- The faded chat now also reappears when guild or officer messages arrive.
+- Choosing a health or resource color now only recolors the displays instead of rebuilding the entire HUD on every step.
+- Settings that apply to all display styles are no longer labeled as arcs.
+- Unified the wording of the German settings texts.
+- Removed unused images from the download.
+
+### Fixed
+
+- An open settings window did not reflect changes made with slash commands.
+- Pressing Enter in a number field rebuilt the HUD twice, and leaving an unchanged field rebuilt it as well.
+- The target-of-target portrait tooltips mentioned a menu button that does not exist.
+
 ## 1.3.0
 
 ### Added
 
+- Divider line between the two halves of the spheres, matching the border color.
+- Optional thin borders for the minimap and its buttons, enabled by default.
+- Option to hide the borders of the tracking button, zone name, calendar, and addon counter above the minimap, enabled by default.
+- Optional thin borders for the bag bar and the menu bar, enabled by default. Open bags and windows are marked in gold.
+- Optional thin borders for the action, pet, and stance bars, and for the experience and reputation bars, enabled by default.
+- Custom color shared by all thin borders; the default is the gray of the sphere border.
+- Custom color for the borders and scale marks of the health and resource displays, separate from the thin borders.
+- Sliders for the HUD scale, with a live preview while dragging, and the base size.
 - Continuous preview with fixed values while the Position tab of the settings window is open.
 - Sphere highlight that follows the sun and moon based on the server time.
 - Scale marks at 25, 50, and 75 percent on the arcs.
@@ -12,6 +41,9 @@
 
 ### Changed
 
+- Size and positions are now stored separately for each display style, and each style has its own defaults.
+- The default base size is now 150 and the default HUD scale 1.5. Saved settings are kept.
+- The position reset now restores the default size and positions of the active style only.
 - Converted bars, spheres, arcs, portrait rings, and the laurel wreath to SVG for clean edges at different scales. Failed SVG files are retried up to three times.
 - Replaced the logo and minimap textures with PNG files and removed all TGA textures.
 - Matched the arc border, background, and scale mark colors to the bars, and aligned the sphere scale marks with the fill level.
@@ -21,9 +53,11 @@
 
 ### Fixed
 
+- Tabs of docked chat windows stayed hidden after the chat faded back in, and chat tabs did not brighten on mouse hover.
 - Unit menu buttons could block showing or hiding displays in combat.
 - Portrait click area changes made in combat were not applied when combat ended.
 - Portrait click areas were misplaced at scales other than 1 and for the target of target in the arc style.
+- The target of target was placed too far from the target by default in the arc style. Saved positions still at the old default are updated.
 - Combat opacity and the pet's idle fade did not update when combat started or ended.
 - The pet display stayed translucent after opening the settings without a pet.
 - Hidden Blizzard frames stayed hidden while the HUD was turned off.

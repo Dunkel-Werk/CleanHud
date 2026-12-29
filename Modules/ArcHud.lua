@@ -17,40 +17,6 @@
 
 local module = {}
 local L = CleanHud.L
-CleanHud.DebugMessages = CleanHud.DebugMessages or {}
-
-local function StoreFallbackDebugMessage(message)
-  CleanHud.DebugMessages[#CleanHud.DebugMessages + 1] = message
-  if #CleanHud.DebugMessages > 500 then
-    table.remove(CleanHud.DebugMessages, 1)
-  end
-  print(message)
-end
-
-if not CleanHud.Debug then
-  function CleanHud.Debug(messageKey)
-    if not CleanHudDB or CleanHudDB.debugMode ~= true then
-      return
-    end
-    StoreFallbackDebugMessage(L("debug_prefix") .. L(messageKey))
-  end
-end
-
-if not CleanHud.DebugAsset then
-  function CleanHud.DebugAsset(assetType, path, succeeded)
-    if not CleanHudDB or CleanHudDB.debugMode ~= true then
-      return
-    end
-    local messageKey = succeeded and "debug_asset_loaded" or "debug_asset_failed"
-    StoreFallbackDebugMessage(string.format(L(messageKey), assetType, path))
-  end
-end
-
-if not CleanHud.GetDebugLog then
-  function CleanHud.GetDebugLog()
-    return table.concat(CleanHud.DebugMessages, "\n")
-  end
-end
 
 local SVG_MEDIA = "Interface/AddOns/CleanHud/media/"
 local PORTRAIT_RING_SVG = SVG_MEDIA .. "portrait_ring.svg"
@@ -87,6 +53,9 @@ local RING_COLORS = {
   rareelite = { 0.92, 0.52, 0.40 },
 }
 local DEFAULT_RING_COLOR = { 0.55, 0.55, 0.60 }
+-- Skalenmarken ohne eigene Rahmenfarbe.
+local MARKS_COLOR = { r = 1, g = 0.988, b = 0.882 }
+local MARKS_ALPHA = 0.45
 
 local EMPTY_AT_REST = { RAGE = true, RUNIC_POWER = true }
 
@@ -95,10 +64,10 @@ local ARC_SLOTS = { { "left", "outer" }, { "left", "inner" }, { "right", "inner"
 local ARC_KEYS = { "myPower", "myHealth", "targetHealth", "targetPower" }
 
 local defaults = {
-  dbVersion = 12,
+  dbVersion = 13,
   enabled = true,
-  scale = 1,
-  size = 250,
+  scale = 1.5,
+  size = 150,
   -- Individuelle Verschiebungen der vier Arc-Gruppen (relativ zum Hauptframe,
   -- justierbar per Slidern im Optionen-Bereich "Position der Gruppen").
   playerOffsetX = -75,
@@ -151,6 +120,8 @@ local defaults = {
   healthColor = { r = 0.36, g = 0.79, b = 0.43 },
   usePowerColor = false,
   powerColor = { r = 0.24, g = 0.52, b = 1 },
+  useFrameColor = false,
+  frameColor = { r = 0.502, g = 0.490, b = 0.439 },
   showPlayerPortrait = true,
   showPlayerLevel = true,
   fadeAtRest = false,
@@ -181,6 +152,17 @@ local defaults = {
     left = { start = 0.0783, finish = 0.6565, reverse = false },
     right = { start = 0.9217, finish = 0.6565, reverse = true },
   },
+  -- Gemerkte Layouts der gerade nicht aktiven Formen, Schluessel ist der Fuellmodus.
+  layouts = {},
+}
+
+-- Abweichungen vom Standardlayout (Groesse und Versaetze aus defaults) je Form.
+local SHAPE_LAYOUTS = {
+  vertical = {},
+  sphere = {},
+  -- Bei Boegen rueckt ApplySettings das Ziel des Ziels bereits neben die Zielboegen
+  -- (totX); der allgemeine Versatz von 175 kaeme sonst noch einmal hinzu.
+  radial = { totOffsetX = 50 },
 }
 
 -- UI-Referenzen bleiben lokal und werden nicht global sichtbar.
@@ -206,9 +188,52 @@ local function GetDB()
   return CleanHudDB.arcs
 end
 
+-- Standardlayout einer Form: Groesse und alle Positionsversaetze.
+local function DefaultLayout(mode)
+  local overrides = SHAPE_LAYOUTS[mode] or {}
+  local layout = {}
+  for key, value in pairs(defaults) do
+    if key == "size" or key:find("Offset[XY]$") then
+      layout[key] = overrides[key] or value
+    end
+  end
+  return layout
+end
+
+---Wechselt die Form. Das Layout der bisherigen Form wird gemerkt; die neue Form
+---erhaelt ihr gemerktes Layout oder beim ersten Mal ihr Standardlayout.
+---@param mode string "vertical", "sphere" oder "radial"
+function module:SetFillMode(mode)
+  local db = GetDB()
+  local oldMode = db.fillMode == "linear" and "vertical" or db.fillMode
+  db.fillMode = mode
+  if oldMode ~= mode then
+    local saved = db.layouts[mode] or {}
+    local previous = {}
+    for key, value in pairs(DefaultLayout(mode)) do
+      previous[key] = db[key]
+      db[key] = saved[key] or value
+    end
+    db.layouts[oldMode] = previous
+    -- Das aktive Layout steht nur direkt in der DB, nicht doppelt.
+    db.layouts[mode] = nil
+  end
+end
+
+---Setzt Groesse und Positionen der aktiven Form auf deren Standard zurueck.
+function module:ResetLayout()
+  local db = GetDB()
+  local mode = db.fillMode == "linear" and "vertical" or db.fillMode
+  for key, value in pairs(DefaultLayout(mode)) do
+    db[key] = value
+  end
+end
+
 -- Ergaenzt fehlende Standardwerte in CleanHudDB.arcs.
 local function EnsureDefaults()
-  CleanHudDB.arcs = CleanHudDB.arcs or {}
+  -- Neue Datenbank (Erststart oder Reset): Migrationen ueberspringen, sie wuerden
+  -- sonst alte Standardwerte eintragen, bevor die aktuellen ergaenzt werden.
+  CleanHudDB.arcs = CleanHudDB.arcs or { dbVersion = defaults.dbVersion }
   local db = CleanHudDB.arcs
   local oldVersion = db.dbVersion or 1
   if db.fillMode == "triangle" then
@@ -268,6 +293,13 @@ local function EnsureDefaults()
   end
   if oldVersion < 12 and tonumber(db.totOffsetX) == 275 then
     db.totOffsetX = 175
+  end
+  -- Boegen: alten Standardabstand des Ziels des Ziels ersetzen, eigene Werte behalten.
+  if oldVersion < 13 then
+    local radialLayout = db.fillMode == "radial" and db or db.layouts and db.layouts.radial
+    if radialLayout and tonumber(radialLayout.totOffsetX) == 175 then
+      radialLayout.totOffsetX = SHAPE_LAYOUTS.radial.totOffsetX
+    end
   end
   local function Merge(db, defs)
     for key, value in pairs(defs) do
@@ -453,6 +485,10 @@ local function CreateVectorLayer(parent, subLevel)
   return layer
 end
 
+-- Auch vom Minimap-Rahmen genutzt.
+module.SetSVGTexture = SetSVGTexture
+module.CreateVectorLayer = CreateVectorLayer
+
 -- Ein Arc: Bogen-SVGs fuellen radial, Balken- und Kugel-SVGs ueber einen
 -- Ausschnittrahmen.
 -- Der SVG-Parser des Clients kennt den Pfadbefehl "A" (elliptischer Bogen) nicht.
@@ -494,7 +530,10 @@ local function CreateArc(parent, name)
   overlay:SetFrameLevel(bar.clip:GetFrameLevel() + 1)
   arc.rim = CreateVectorLayer(overlay, 0)
   arc.rim:SetAllPoints(arc)
-  arc.gloss = CreateVectorLayer(overlay, 1)
+  -- Skalenmarken liegen getrennt, weil sie im Standard eine andere Farbe als der Rahmen haben.
+  arc.marks = CreateVectorLayer(overlay, 1)
+  arc.marks:SetAllPoints(arc)
+  arc.gloss = CreateVectorLayer(overlay, 2)
   bar.predictionBar = prediction
   arc.isHealth = false
   return arc
@@ -524,17 +563,46 @@ local function PlaceGloss(arc)
   arc.gloss:SetAlpha(math.min(1, height / 0.25) * (isDay and 1 or 0.65))
 end
 
+-- Faerbt Rahmen und Skalenmarken (beide weiss) in der eigenen Farbe. Ohne eigene Farbe
+-- ist der Rahmen grau, die Marken sind hell und durchscheinend.
+local function ApplyRimColor(arc)
+  local db = GetDB()
+  local custom = db.useFrameColor and db.frameColor
+  local rimColor = custom or defaults.frameColor
+  local marksColor = custom or MARKS_COLOR
+  arc.rim:SetVertexColor(rimColor.r, rimColor.g, rimColor.b, 1)
+  arc.marks:SetVertexColor(marksColor.r, marksColor.g, marksColor.b, 1)
+  -- Eigene Farben decken voll, sonst waeren dunkle Toene kaum zu sehen.
+  arc.marks:SetAlpha(custom and 1 or MARKS_ALPHA)
+end
+
+---Faerbt Rahmen und Skalenmarken aller Lebens- und Ressourcenanzeigen neu, ohne das Layout aufzubauen.
+function module.ApplyFrameColor()
+  for _, group in pairs(groups) do
+    ApplyRimColor(group.health)
+    ApplyRimColor(group.power)
+  end
+end
+
 -- Legt einen Arc auf Seite/Ring und verschiebt ihn horizontal um x (px).
 local function PlaceArc(arc, side, ring, x, size)
   local mode = GetDB().fillMode
   if mode == "linear" then mode = "vertical" end -- alter Speicherstand
   arc.side, arc.ring = side, ring
+  ApplyRimColor(arc)
+  -- Balken: Rahmen und Marken sind wie der Hintergrund breiter als der Arc.
+  local outline = mode == "vertical" and arc.track or arc
+  arc.rim:ClearAllPoints()
+  arc.rim:SetAllPoints(outline)
+  arc.marks:ClearAllPoints()
+  arc.marks:SetAllPoints(outline)
   if mode == "sphere" or mode == "vertical" then
     arc.prediction:Show()
     arc.bar:Show()
     arc.svgPrediction:Hide()
     arc.svgBar:Hide()
     arc.rim:Hide()
+    arc.marks:Hide()
     if mode == "sphere" then
       -- Beide Haelften teilen sich Hintergrund und Rahmen (Leben) sowie Glanz (Ressource).
       local half = arc.isHealth and "left" or "right"
@@ -544,7 +612,9 @@ local function PlaceArc(arc, side, ring, x, size)
       if arc.isHealth then
         SetSVGTexture(arc.track, SVG_MEDIA .. "orb_track.svg")
         SetSVGTexture(arc.rim, SVG_MEDIA .. "orb_rim.svg")
+        SetSVGTexture(arc.marks, SVG_MEDIA .. "orb_marks.svg")
         arc.rim:Show()
+        arc.marks:Show()
         arc.gloss:Hide()
       else
         SetSVGTexture(arc.gloss, SVG_MEDIA .. "orb_gloss.svg")
@@ -553,6 +623,10 @@ local function PlaceArc(arc, side, ring, x, size)
     else
       arc.track:Show()
       SetSVGTexture(arc.track, SVG_MEDIA .. "bar_track.svg")
+      SetSVGTexture(arc.rim, SVG_MEDIA .. "bar_rim.svg")
+      SetSVGTexture(arc.marks, SVG_MEDIA .. "bar_marks.svg")
+      arc.rim:Show()
+      arc.marks:Show()
       SetStatusBarSVG(arc.prediction, SVG_MEDIA .. "bar_fill.svg")
       SetStatusBarSVG(arc.bar, SVG_MEDIA .. "bar_fill.svg")
       arc.gloss:Hide()
@@ -565,6 +639,8 @@ local function PlaceArc(arc, side, ring, x, size)
     SetSVGTexture(arc.svgPrediction, SVG_MEDIA .. "arc_fill_" .. suffix)
     SetSVGTexture(arc.svgBar, SVG_MEDIA .. "arc_fill_" .. suffix)
     SetSVGTexture(arc.rim, SVG_MEDIA .. "arc_rim_" .. suffix)
+    SetSVGTexture(arc.marks, SVG_MEDIA .. "arc_marks_" .. suffix)
+    arc.marks:Show()
     arc.svgPrediction:SetRadialProgressBarPercent(0)
     arc.svgBar:SetRadialProgressBarPercent(0)
     arc.prediction.svgTexture = arc.svgPrediction
@@ -1712,6 +1788,14 @@ function module:Update()
   UpdateAuras()
 end
 
+---Uebernimmt geaenderte Lebens- und Ressourcenfarben, ohne das Layout aufzubauen
+---oder SVGs neu zu laden.
+function module.ApplyColors()
+  -- Die eigene Lebensfarbe steckt in einer Kurve und muss dort neu eingetragen werden.
+  module:BuildCurves()
+  module:Update()
+end
+
 -- Alle Zahlen neu positionieren (Pet-Scale verschiebt die innen-Texte).
 function module:PlaceTexts()
   for _, name in ipairs({ "player", "target", "tot" }) do
@@ -1927,6 +2011,16 @@ function module:ApplySettings()
   self:PlaceTexts()
   self:Update()
   PlaceDragHandles()
+end
+
+---Aendert nur die Skalierung, ohne das Layout neu aufzubauen (Vorschau beim Ziehen).
+---Klickflaechen und Zahlenseiten folgen erst mit ApplySettings.
+---@param value number Skalierung von 1 bis 5.
+function module:SetScale(value)
+  GetDB().scale = value
+  if frame then
+    frame:SetScale(value)
+  end
 end
 
 ---Zeigt feste Vorschauwerte (zum Einrichten ohne Ziel/Begleiter/Kampf).
@@ -2213,6 +2307,13 @@ local function ApplyBlizzardVisibility()
   end
 end
 
+-- Ein geoeffnetes Einstellungsfenster zeigt sonst die Werte vor dem Befehl.
+local function RefreshOptions()
+  if CleanHud.Options and CleanHud.Options.Refresh then
+    CleanHud.Options.Refresh()
+  end
+end
+
 -- Zentrale Befehlsverarbeitung für /cleanhud.
 -- Befehle: toggle|preview|size <n>|calib ...|calib reset|reset|options
 function module.HandleCommand(msg)
@@ -2222,18 +2323,21 @@ function module.HandleCommand(msg)
     db.enabled = not db.enabled
     module:ApplySettings()
     ApplyBlizzardVisibility()
+    RefreshOptions()
   elseif cmd == "preview" then
     module:Preview()
   elseif cmd == "size" then
     -- Dieselben Grenzen wie im Einstellungsfenster.
     db.size = math.max(100, math.min(500, tonumber(a1) or db.size))
     module:ApplySettings()
+    RefreshOptions()
   elseif cmd == "calib" then
     if a1 == "reset" then
       db.calibration.left = { start = 0.0783, finish = 0.6565, reverse = false }
       db.calibration.right = { start = 0.9217, finish = 0.6565, reverse = true }
       db.fillFeather = 0
       module:ApplySettings()
+      RefreshOptions()
     else
       -- Zwei Formen: "calib left start 0.1" und Kurzform "calib start 0.1" (links).
       local keys = { start = true, finish = true, reverse = true }
@@ -2252,6 +2356,7 @@ function module.HandleCommand(msg)
       if (side == "left" or side == "right") and value ~= nil then
         db.calibration[side][key] = value
         module:ApplySettings()
+        RefreshOptions()
       else
         print(L("command_calibration_help"))
       end
@@ -2261,6 +2366,7 @@ function module.HandleCommand(msg)
     EnsureDefaults()
     module:ApplySettings()
     ApplyBlizzardVisibility()
+    RefreshOptions()
   elseif cmd == "options" then
     if CleanHud.Options and CleanHud.Options.Toggle then
       CleanHud.Options:Toggle()

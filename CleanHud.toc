@@ -2,7 +2,7 @@
 ## Title: CleanHud
 ## Notes: Customizable health and resource HUD with bars, spheres, and arcs.
 ## Notes-deDE: Anpassbare Lebens- und Ressourcenanzeige mit Balken, Kugeln und Bögen.
-## Version: 1.3.0
+## Version: 1.3.1
 ## IconTexture: Interface\AddOns\CleanHud\media\logo_cleanhud.png
 ## SavedVariables: CleanHudDB
 
@@ -12,3 +12,8 @@ Modules\Visibility.lua
 Modules\ArcHud.lua
 Modules\Options.lua
 Modules\MinimapButton.lua
+Modules\MinimapBorder.lua
+Modules\MinimapHeader.lua
+Modules\BarBorders.lua
+Modules\ActionBarBorders.lua
+Modules\ChatWindow.lua

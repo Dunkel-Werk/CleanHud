@@ -76,6 +76,29 @@ local function Apply()
   if CleanHud and CleanHud.Visibility and CleanHud.Visibility.Apply then
     CleanHud.Visibility.Apply()
   end
+  if CleanHud and CleanHud.MinimapBorder and CleanHud.MinimapBorder.Apply then
+    CleanHud.MinimapBorder.Apply()
+  end
+  if CleanHud and CleanHud.MinimapHeader and CleanHud.MinimapHeader.Apply then
+    CleanHud.MinimapHeader.Apply()
+  end
+  if CleanHud and CleanHud.BarBorders and CleanHud.BarBorders.Apply then
+    CleanHud.BarBorders.Apply()
+  end
+  if CleanHud and CleanHud.ActionBarBorders and CleanHud.ActionBarBorders.Apply then
+    CleanHud.ActionBarBorders.Apply()
+  end
+  if CleanHud and CleanHud.ChatWindow and CleanHud.ChatWindow.Apply then
+    CleanHud.ChatWindow.Apply()
+  end
+end
+
+-- Nur die schmalen Rahmen neu einfaerben; das HUD-Layout bleibt unberuehrt.
+local function ApplyBorders()
+  CleanHud.MinimapBorder.Apply()
+  CleanHud.BarBorders.Apply()
+  CleanHud.ActionBarBorders.Apply()
+  CleanHud.ChatWindow.ApplyBorders()
 end
 
 local function NewLabel(parent, value, font)
@@ -253,6 +276,9 @@ local function AddNumber(label, key, minValue, maxValue, format, isCore)
   local function Commit()
     local db = isCore and CoreDB() or ArcDB()
     if not db then return end
+    -- Unveraenderte Felder nicht speichern: das wuerde das HUD unnoetig neu aufbauen
+    -- und beim Ziehen entstandene Nachkommastellen durch den gerundeten Text ersetzen.
+    if eb:GetText() == FormatNumber(tonumber(db[key]) or 0, format) then return end
     local value = ParseNumber(eb:GetText())
     if value then
       if minValue then value = math.max(minValue, value) end
@@ -261,46 +287,75 @@ local function AddNumber(label, key, minValue, maxValue, format, isCore)
       Apply()
     end
     Refresh()
-    eb:ClearFocus()
   end
-  eb:SetScript("OnEnterPressed", Commit)
+  -- Enter gibt nur den Fokus ab; gespeichert wird einmalig in OnEditFocusLost.
+  eb:SetScript("OnEnterPressed", eb.ClearFocus)
   eb:SetScript("OnEditFocusLost", Commit)
   eb:SetScript("OnEscapePressed", function(self) Refresh(); self:ClearFocus() end)
   row.Refresh = Refresh
+  row.editBox = eb
   AddTooltip(row, key)
   AddTooltip(eb, key)
   return row
 end
 
-local function AddCycle(label, key, choices, isCore)
-  local row = LabelRow(label)
-  local btn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-  btn:SetSize(105, 22)
-  btn:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-  local function Refresh()
-    local db = isCore and CoreDB() or ArcDB()
+-- Zahlenfeld mit Schieberegler. onSlide(value) uebernimmt den Wert waehrend des
+-- Ziehens; das vollstaendige Layout folgt erst beim Loslassen, weil es alle SVGs neu laedt.
+local function AddSlider(label, key, minValue, maxValue, step, format, onSlide)
+  local row = AddNumber(label, key, minValue, maxValue, format)
+  local eb = row.editBox
+  local refreshNumber = row.Refresh
+  local slider = CreateFrame("Slider", nil, row)
+  slider:SetSize(170, 18)
+  slider:SetPoint("RIGHT", eb, "LEFT", -16, 0)
+  slider:SetOrientation("HORIZONTAL")
+  slider:EnableMouse(true)
+  slider:SetMinMaxValues(minValue, maxValue)
+  slider:SetValueStep(step)
+  slider:SetObeyStepOnDrag(true)
+  local track = slider:CreateTexture(nil, "BACKGROUND")
+  track:SetTexture("Interface\\Buttons\\WHITE8X8")
+  track:SetVertexColor(0.45, 0.4, 0.3, 0.9)
+  track:SetHeight(3)
+  track:SetPoint("LEFT", slider, "LEFT")
+  track:SetPoint("RIGHT", slider, "RIGHT")
+  local thumb = slider:CreateTexture(nil, "ARTWORK")
+  thumb:SetTexture("Interface\\Buttons\\WHITE8X8")
+  thumb:SetVertexColor(0.98, 0.74, 0.16, 1)
+  thumb:SetSize(8, 16)
+  slider:SetThumbTexture(thumb)
+
+  -- Beim Setzen aus der DB darf der Regler den Wert nicht zurueckschreiben.
+  local refreshing = false
+  local function RefreshSlider()
+    local db = ArcDB()
     if not db then return end
-    btn:SetText(ChoiceLabel(db[key] or choices[1]))
+    refreshing = true
+    slider:SetValue(tonumber(db[key]) or minValue)
+    refreshing = false
   end
-  btn:SetScript("OnClick", function()
-    local db = isCore and CoreDB() or ArcDB()
-    if not db then return end
-    local current = db[key]
-    local index = 0
-    for i, value in ipairs(choices) do
-      if value == current then index = i; break end
-    end
-    db[key] = choices[(index % #choices) + 1]
-    Refresh()
-    Apply()
+  slider:SetScript("OnValueChanged", function(_, value)
+    if refreshing or not ArcDB() then return end
+    -- Auf die Schrittweite runden, um Fliesskommareste zu vermeiden.
+    value = tonumber(string.format("%.2f", math.floor(value / step + 0.5) * step))
+    onSlide(math.max(minValue, math.min(maxValue, value)))
+    refreshNumber()
   end)
-  row.Refresh = Refresh
-  AddTooltip(row, key)
-  AddTooltip(btn, key)
+  slider:SetScript("OnMouseDown", function() eb:ClearFocus() end)
+  slider:SetScript("OnMouseUp", Apply)
+  -- Feuert auch nach Enter und nach dem Speichern des Zahlenfelds.
+  eb:HookScript("OnEditFocusLost", RefreshSlider)
+  row.Refresh = function()
+    refreshNumber()
+    RefreshSlider()
+  end
+  row.Refresh()
+  AddTooltip(slider, key)
   return row
 end
 
-local function AddDropdown(label, key, choices)
+-- setValue ersetzt optional das direkte Schreiben in die DB.
+local function AddDropdown(label, key, choices, setValue)
   local row = LabelRow(label)
   local dropdown = CreateFrame("Frame", nil, row, "UIDropDownMenuTemplate")
   dropdown:SetPoint("RIGHT", row, "RIGHT", 8, 0)
@@ -314,7 +369,11 @@ local function AddDropdown(label, key, choices)
       info.func = function()
         local db = ArcDB()
         if not db then return end
-        db[key] = selectedValue
+        if setValue then
+          setValue(selectedValue)
+        else
+          db[key] = selectedValue
+        end
         UIDropDownMenu_SetSelectedValue(dropdown, selectedValue)
         UIDropDownMenu_SetText(dropdown, ChoiceLabel(selectedValue))
         Apply()
@@ -338,7 +397,11 @@ local function AddDropdown(label, key, choices)
   return row
 end
 
-local function AddColor(label, key, enableKey)
+-- isCore: Farbe liegt in CleanHudDB statt in den HUD-Optionen.
+-- applyFn: ersetzt das vollstaendige Apply() nach einer Farbaenderung.
+local function AddColor(label, key, enableKey, isCore, applyFn)
+  local GetDB = isCore and CoreDB or ArcDB
+  local ApplyColor = applyFn or Apply
   local row = LabelRow(label)
   local swatch = CreateFrame("Button", nil, row)
   swatch:SetSize(42, 18)
@@ -349,7 +412,7 @@ local function AddColor(label, key, enableKey)
   swatch.texture = tex
 
   local function Refresh()
-    local db = ArcDB()
+    local db = GetDB()
     local color = db and db[key]
     local enabled = db and (not enableKey or db[enableKey] == true)
     swatch:SetEnabled(enabled == true)
@@ -358,7 +421,7 @@ local function AddColor(label, key, enableKey)
     end
   end
   swatch:SetScript("OnClick", function()
-    local db = ArcDB()
+    local db = GetDB()
     if not db or not db[key] or (enableKey and db[enableKey] ~= true) then return end
     local old = db[key]
     local info = {
@@ -368,12 +431,12 @@ local function AddColor(label, key, enableKey)
         local r, g, b = ColorPickerFrame:GetColorRGB()
         db[key] = { r = r, g = g, b = b }
         Refresh()
-        Apply()
+        ApplyColor()
       end,
       cancelFunc = function(previous)
         if previous then db[key] = { r = previous.r, g = previous.g, b = previous.b } end
         Refresh()
-        Apply()
+        ApplyColor()
       end,
       previousValues = { r = old.r or 1, g = old.g or 1, b = old.b or 1 },
     }
@@ -406,16 +469,18 @@ local function AddNestedNumber(label, side, field, minValue, maxValue)
   end
   local function Commit()
     local db = ArcDB()
+    -- Unveraenderte Felder nicht speichern, siehe AddNumber.
+    if not db or eb:GetText() == FormatNumber(db.calibration[side][field]) then return end
     local value = ParseNumber(eb:GetText())
-    if db and value then
+    if value then
       value = math.max(minValue, math.min(maxValue, value))
       db.calibration[side][field] = value
       Apply()
     end
     Refresh()
-    eb:ClearFocus()
   end
-  eb:SetScript("OnEnterPressed", Commit)
+  -- Enter gibt nur den Fokus ab; gespeichert wird einmalig in OnEditFocusLost.
+  eb:SetScript("OnEnterPressed", eb.ClearFocus)
   eb:SetScript("OnEditFocusLost", Commit)
   eb:SetScript("OnEscapePressed", function(self) Refresh(); self:ClearFocus() end)
   row.Refresh = Refresh
@@ -653,15 +718,31 @@ function module.CreatePanel()
   -- Allgemein
   AddSection(L("section_general"))
   AddCheck(L("arcs_enabled"), "enabled")
-  AddDropdown(L("bar_shape"), "fillMode", FILL_MODES)
-  AddNumber(L("scale"), "scale", 1, 5, "%.2f")
-  AddNumber(L("size"), "size", 100, 500, "%.0f")
+  AddDropdown(L("bar_shape"), "fillMode", FILL_MODES, function(mode)
+    CleanHud.ArcHud:SetFillMode(mode)
+    -- Groesse und Positionen wechseln mit der Form; Eingabefelder nachziehen.
+    RefreshAll()
+  end)
+  AddSlider(L("scale"), "scale", 1, 5, 0.05, "%.2f", function(value)
+    CleanHud.ArcHud:SetScale(value)
+  end)
+  -- Die Groesse braucht das volle Layout; beim Ziehen aendert sich daher nur die Zahl.
+  AddSlider(L("size"), "size", 100, 500, 5, "%.0f", function(value)
+    ArcDB().size = value
+  end)
   AddSection(L("section_default_ui"))
   AddCheck(L("fade_chat"), "fadeChat", true)
   AddCheck(L("fade_quest_tracker"), "fadeQuestTracker", true)
   AddCheck(L("hide_player_frame"), "hidePlayerFrame", true)
   AddCheck(L("hide_target_frame"), "hideTargetFrame", true)
   AddCheck(L("hide_debuff_frame"), "hideDebuffFrame", true)
+  AddCheck(L("thin_minimap_border"), "thinMinimapBorder", true)
+  AddCheck(L("hide_minimap_header_borders"), "hideMinimapHeaderBorders", true)
+  AddCheck(L("thin_bar_borders"), "thinBarBorders", true)
+  AddCheck(L("thin_action_bar_borders"), "thinActionBarBorders", true)
+  AddCheck(L("thin_status_bar_borders"), "thinStatusBarBorders", true)
+  AddCheck(L("thin_chat_border"), "thinChatBorder", true)
+  AddCheck(L("resizable_chat"), "resizableChat", true)
 
   currentTab = "positions"
   currentSubTab = "player"
@@ -723,15 +804,8 @@ function module.CreatePanel()
   AddNumber(L("tot_portrait_y"), "totPortraitOffsetY", -1000, 1000, "%.0f")
   currentSubTab = nil
   AddButton(L("reset_positions"), function()
-    local db = ArcDB()
-    if not db then return end
-    for key in pairs(POSITION_KEYS) do
-      db[key] = 0
-    end
-    db.playerOffsetX = -75
-    db.petOffsetX = -175
-    db.targetOffsetX = 75
-    db.totOffsetX = 175
+    if not ArcDB() then return end
+    CleanHud.ArcHud:ResetLayout()
     Apply()
     RefreshAll()
   end, "reset_positions")
@@ -756,10 +830,22 @@ function module.CreatePanel()
   healthColorHintText:SetJustifyV("MIDDLE")
   healthColorHintText:SetWordWrap(true)
   healthColorHintText:SetTextColor(0.78, 0.78, 0.78)
-  healthColorRow = AddColor(L("choose_health_color"), "healthColor", "useHealthColor")
+  -- Nur umfaerben: der Farbwaehler meldet jede Mausbewegung.
+  healthColorRow = AddColor(L("choose_health_color"), "healthColor", "useHealthColor", false,
+    CleanHud.ArcHud.ApplyColors)
   local powerColorRow
   AddCheck(L("custom_power_color"), "usePowerColor", false, function() powerColorRow.Refresh() end)
-  powerColorRow = AddColor(L("choose_power_color"), "powerColor", "usePowerColor")
+  powerColorRow = AddColor(L("choose_power_color"), "powerColor", "usePowerColor", false,
+    CleanHud.ArcHud.ApplyColors)
+  -- Rahmen der Lebens- und Ressourcenanzeigen; nur einfaerben statt neu aufbauen.
+  local frameColorRow
+  AddCheck(L("custom_frame_color"), "useFrameColor", false, function() frameColorRow.Refresh() end)
+  frameColorRow = AddColor(L("choose_frame_color"), "frameColor", "useFrameColor", false,
+    CleanHud.ArcHud.ApplyFrameColor)
+  -- Gemeinsame Farbe aller schmalen Rahmen (Minimap, Knoepfe, Taschen, Menueband, Leisten, Chat-Eingabefeld).
+  local borderColorRow
+  AddCheck(L("custom_border_color"), "useBorderColor", true, function() borderColorRow.Refresh() end)
+  borderColorRow = AddColor(L("choose_border_color"), "borderColor", "useBorderColor", true, ApplyBorders)
 
   currentTab = "values"
   AddSection(L("section_numbers"))

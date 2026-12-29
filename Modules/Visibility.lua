@@ -12,7 +12,6 @@ local FRAME_OPTIONS = {
 }
 
 local applyFrame = nil
-local applyPending = false
 local targetFrameHooked = nil
 local debuffFrameHooked = nil
 local idleFadeFrame = nil
@@ -167,15 +166,39 @@ local function HookQuestHoverTree(controller, frame)
   end
 end
 
+-- Blizzard blendet die Tabs je nach Auswahl, Meldung und Mauskontakt selbst.
+-- Dessen Wert als Grundwert uebernehmen und sofort mit unserem Faktor verrechnen;
+-- zwei unabhaengige Schreiber wuerden die Tabs flackern lassen.
+local function HookChatTab(controller, tab)
+  if not tab or controller.tab == tab then
+    return
+  end
+  controller.tab = tab
+  local element = controller.elementSet[tab]
+  hooksecurefunc(tab, "SetAlpha", function(owner, alpha)
+    if controller.applyingAlpha then
+      return
+    end
+    element.alpha = alpha
+    if controller.factor < 1 then
+      controller.applyingAlpha = true
+      SetFrameAlpha(owner, alpha * controller.factor)
+      controller.applyingAlpha = false
+    end
+  end)
+end
+
 local function ScanFadeWindows()
   local chatCount = tonumber(_G.NUM_CHAT_WINDOWS) or 10
   for index = 1, chatCount do
     local chat = _G["ChatFrame" .. index]
     if chat then
-      EnsureFadeController("chat" .. index, chat, {
-        _G["ChatFrame" .. index .. "Tab"],
+      local tab = _G["ChatFrame" .. index .. "Tab"]
+      local controller = EnsureFadeController("chat" .. index, chat, {
+        tab,
         _G["ChatFrame" .. index .. "EditBox"],
       })
+      HookChatTab(controller, tab)
     end
   end
 
@@ -241,9 +264,14 @@ local function UpdateFadeWindows(elapsed)
     local activeOK, activeWindow = pcall(ChatEdit_GetActiveWindow)
     if activeOK then activeEditBox = activeWindow end
   end
+  -- Angedockte Chats teilen sich eine Tab-Leiste und blenden deshalb gemeinsam:
+  -- nur das gewaehlte Fenster ist sichtbar, die Tabs der anderen aber auch.
+  local dockHovered = false
+  local dockActivity = 0
   for _, controller in ipairs(fadeControllers) do
     local controllerEnabled = questEnabled
     if controller.kind == "chat" then controllerEnabled = chatEnabled end
+    controller.docked = controller.kind == "chat" and controller.root.isDocked and true or false
     if controllerEnabled then
       local visible = true
       if controller.root.IsVisible then
@@ -255,7 +283,7 @@ local function UpdateFadeWindows(elapsed)
       end
       controller.wasVisible = visible
       local hovered = controller.kind == "quest" and controller.hoverCount > 0
-      if controller.kind == "chat" and visible then
+      if controller.kind == "chat" and (visible or controller.docked) then
         local editing = chatControllerByEditBox[activeEditBox] == controller
         if editing then
           controller.editing = true
@@ -266,7 +294,7 @@ local function UpdateFadeWindows(elapsed)
         end
         if controller.editing then hovered = true end
         for _, element in ipairs(controller.elements) do
-          if element.frame.IsMouseOver and element.frame:IsMouseOver() then
+          if element.frame:IsVisible() and element.frame.IsMouseOver and element.frame:IsMouseOver() then
             hovered = true
             break
           end
@@ -277,6 +305,23 @@ local function UpdateFadeWindows(elapsed)
         end
       end
       if hovered then controller.lastActivity = now end
+      controller.hovered = hovered
+      if controller.docked then
+        dockHovered = dockHovered or hovered
+        dockActivity = math.max(dockActivity, controller.lastActivity)
+      end
+    end
+  end
+
+  for _, controller in ipairs(fadeControllers) do
+    local controllerEnabled = questEnabled
+    if controller.kind == "chat" then controllerEnabled = chatEnabled end
+    if controllerEnabled then
+      local hovered = controller.hovered
+      if controller.docked then
+        hovered = dockHovered
+        controller.lastActivity = dockActivity
+      end
       local target = (hovered or now - controller.lastActivity < FADE_DELAY) and 1 or 0
       local step = elapsed / FADE_DURATION
       if controller.factor < target then
@@ -286,10 +331,16 @@ local function UpdateFadeWindows(elapsed)
       end
       for _, element in ipairs(controller.elements) do
         local alpha = element.alpha * controller.factor
-        if controller.kind == "chat" and controller.editing then
-          alpha = 1
+        if element.frame == controller.tab then
+          controller.applyingAlpha = true
+          SetFrameAlpha(element.frame, alpha)
+          controller.applyingAlpha = false
+        else
+          if controller.kind == "chat" and controller.editing then
+            alpha = 1
+          end
+          SetFrameAlpha(element.frame, alpha)
         end
-        SetFrameAlpha(element.frame, alpha)
       end
     end
   end
@@ -360,10 +411,8 @@ function module.Apply()
     end
   end
   if InCombatLockdown() then
-    applyPending = true
     return
   end
-  applyPending = false
   for _, entry in ipairs(FRAME_OPTIONS) do
     local f = _G[entry.frame]
     if f and entry.alpha and f.SetAlpha then
@@ -378,18 +427,7 @@ function module.Apply()
   end
 end
 
--- Migration: die frueher gemeinsame Option hideBlizzardFrames in die zwei
--- getrennten Optionen ueberfuehren (einmalig, bevor sonst etwas liest).
-local function MigrateOldOption()
-  if CleanHudDB.hidePlayerFrame == nil then
-    local old = CleanHudDB.hideBlizzardFrames == true
-    CleanHudDB.hidePlayerFrame = old
-    CleanHudDB.hideTargetFrame = old
-  end
-end
-
 function module.OnLogin()
-  MigrateOldOption()
   module.Apply()
   if not idleFadeFrame then
     idleFadeFrame = CreateFrame("Frame")
@@ -404,6 +442,7 @@ function module.OnLogin()
       "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
       "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER",
       "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER",
+      "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER",
     }) do
       pcall(chatActivityFrame.RegisterEvent, chatActivityFrame, event)
     end
