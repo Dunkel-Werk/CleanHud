@@ -70,6 +70,17 @@ Portraits, levels, and value labels can be moved independently of the main unit 
 
 # Changelog
 
+## 1.3.3
+
+### Changed
+
+*   Internal code cleanup: resolved editor warnings and removed unused code.
+
+### Fixed
+
+*   The target threat percentage showed 100% before the target actually switched to you and stayed at 0% below that. It now rises gradually, takes your distance into account, and reaches 100% when you pull aggro.
+*   Debuffs on the player now show their remaining time, like debuffs on the target.
+
 ## 1.3.2
 
 ### Fixed

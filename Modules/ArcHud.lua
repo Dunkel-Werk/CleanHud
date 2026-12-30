@@ -301,15 +301,15 @@ local function EnsureDefaults()
       radialLayout.totOffsetX = SHAPE_LAYOUTS.radial.totOffsetX
     end
   end
-  local function Merge(db, defs)
+  local function Merge(target, defs)
     for key, value in pairs(defs) do
       if type(value) == "table" then
-        if type(db[key]) ~= "table" then
-          db[key] = {}
+        if type(target[key]) ~= "table" then
+          target[key] = {}
         end
-        Merge(db[key], value)
-      elseif db[key] == nil then
-        db[key] = value
+        Merge(target[key], value)
+      elseif target[key] == nil then
+        target[key] = value
       end
     end
   end
@@ -793,9 +793,9 @@ local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferL
   local db = GetDB()
   local firstMode = db["text" .. firstArc:GetParent().prefix .. "Health"]
   local secondMode = db["text" .. secondArc:GetParent().prefix .. "Power"]
-  local function LineCount(mode)
-    if mode == "both" then return 2 end
-    if mode == "none" then return 0 end
+  local function LineCount(textMode)
+    if textMode == "both" then return 2 end
+    if textMode == "none" then return 0 end
     return 1
   end
   local stackOffset = (TEXT_STACK_LINE_HEIGHT * (LineCount(firstMode) + LineCount(secondMode))) / 4
@@ -958,14 +958,17 @@ local function UpdateTargetThreat()
     text:SetShown(GetDB().showTarget)
     return
   end
-  local ok, isTanking, situation, scaledPercentage, rawPercentage =
-    pcall(UnitDetailedThreatSituation, "player", "target")
-  rawPercentage = rawPercentage or scaledPercentage
-  if not ok or issecretvalue(situation) or issecretvalue(rawPercentage) then
+  -- Der skalierte Wert beruecksichtigt die Entfernung zum Gegner: Erst bei 100
+  -- wechselt er das Ziel. Der Rohwert bezieht sich nur auf die Bedrohung des
+  -- aktuellen Ziels und erreicht 100 daher schon vor dem Wechsel.
+  local ok, _, _, scaledPercentage = pcall(UnitDetailedThreatSituation, "player", "target")
+  if not ok or issecretvalue(scaledPercentage) then
     text:Hide()
     return
   end
-  if not situation or situation <= 0 or not rawPercentage then
+  -- Ohne Eintrag in der Bedrohungsliste liefert die API nil. Status 0 heisst
+  -- dagegen nur "weniger als das aktuelle Ziel" und hat einen gueltigen Wert.
+  if not scaledPercentage then
     if UnitExists("target") and UnitCanAttack("player", "target") then
       text:SetFormattedText("%d %%", 0)
       text:SetTextColor(0, 1, 0)
@@ -975,7 +978,8 @@ local function UpdateTargetThreat()
     end
     return
   end
-  local percentage = math.floor(rawPercentage + 0.5)
+  -- Abrunden, damit 100 % nicht vor dem tatsaechlichen Zielwechsel erscheint.
+  local percentage = math.floor(scaledPercentage)
   percentage = math.max(0, math.min(100, percentage))
   text:SetFormattedText("%d %%", percentage)
   text:SetTextColor(percentage / 100, 1 - percentage / 100, 0)
@@ -1039,7 +1043,8 @@ local function CreateAuraContainer(holder, unit, filter, key, y)
       count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 1, -1)
       count:SetShadowOffset(1, -1)
       button:SetApplicationCount(count)
-      if key == "debuffs" and unit == "target" and button.SetDurationText then
+      -- Restzeit fuer Debuffs an Spieler und Ziel, nicht fuer Buffs.
+      if key == "debuffs" and button.SetDurationText then
         if button.Cooldown and button.Cooldown.SetHideCountdownNumbers then
           button.Cooldown:SetHideCountdownNumbers(true)
         end
@@ -1049,7 +1054,7 @@ local function CreateAuraContainer(holder, unit, filter, key, y)
         local durationOptions
         if C_StringUtil and C_StringUtil.CreateNumericRuleFormatter
           and Enum and Enum.NumericRuleFormatRounding then
-          local ok, formatter = pcall(function()
+          local formatterOK, formatter = pcall(function()
             local numericFormatter = C_StringUtil.CreateNumericRuleFormatter()
             numericFormatter:SetBreakpoints({
               { threshold = 0, step = 1, rounding = Enum.NumericRuleFormatRounding.Up, format = "%ds" },
@@ -1067,7 +1072,7 @@ local function CreateAuraContainer(holder, unit, filter, key, y)
             })
             return numericFormatter
           end)
-          if ok and formatter then
+          if formatterOK and formatter then
             durationOptions = { textFormatter = formatter }
           end
         end
@@ -1114,7 +1119,7 @@ local function RefreshTargetAuras()
 end
 
 -- Liefert Portrait-Offset fuer HUD und Secure-Klickflaeche.
-local function PortraitOffset(holder, side, size, xBase, ring)
+local function PortraitOffset(holder, side, size, xBase)
   local mode = GetDB().fillMode
   if mode == "linear" then mode = "vertical" end
   if mode == "sphere" then
@@ -1136,8 +1141,8 @@ local function PortraitOffset(holder, side, size, xBase, ring)
 end
 
 -- Portrait bei Kugeln ueber dem Orb, bei anderen Formen neben dem Gefaess oder Arc.
-local function PlacePortrait(holder, side, size, xBase, ring)
-  local x, y = PortraitOffset(holder, side, size, xBase, ring)
+local function PlacePortrait(holder, side, size, xBase)
+  local x, y = PortraitOffset(holder, side, size, xBase)
   local prefix = holder:GetParent().prefix
   local keyPrefix = prefix == "Tot" and "tot" or string.lower(prefix)
   local db = GetDB()
@@ -1290,6 +1295,7 @@ local function Fill(group, unit)
   local healthColor = db.useHealthColor
     and UnitHealthPercent(unit, false, curves.customHealthColor)
     or UnitHealthPercent(unit, false, curves.healthColor)
+  ---@cast healthColor ColorMixin
   local healthR, healthG, healthB, healthA = healthColor:GetRGBA()
   SetStatusBarVertexColor(health, healthR, healthG, healthB, healthA)
   local prediction = group.health.prediction
@@ -1568,7 +1574,7 @@ local UpdatePortraitCluster
 
 local function UpdateDragPosition(entry, cursorX, cursorY)
   local drag = entry.drag
-  if not drag then
+  if not drag or not frame then
     return
   end
   local scale = frame:GetEffectiveScale()
@@ -1817,7 +1823,7 @@ end
 -- Portraitmitte relativ zur Bildschirmmitte, in HUD-Skalierung.
 local function PortraitCenter(layout)
   local db = GetDB()
-  local x, y = PortraitOffset(layout.holder, layout.side, layout.size, layout.xBase, layout.ring)
+  local x, y = PortraitOffset(layout.holder, layout.side, layout.size, layout.xBase)
   return x + (db[layout.groupXKey] or 0) + (db[layout.portraitXKey] or 0),
     y + (db[layout.groupYKey] or 0) + (db[layout.portraitYKey] or 0)
 end
@@ -1866,7 +1872,7 @@ end
 UpdatePortraitCluster = function(unit)
   local layout = portraitLayouts[unit]
   if not layout then return end
-  PlacePortrait(layout.holder, layout.side, layout.size, layout.xBase, layout.ring)
+  PlacePortrait(layout.holder, layout.side, layout.size, layout.xBase)
   PlacePortraitClick(unit)
   PlaceMenuButton(unit)
 end
@@ -1948,26 +1954,26 @@ function module:ApplySettings()
   -- Portraits.
   portraitLayouts = {
     player = { holder = portraits.player, side = groups.player.health.side, size = size,
-      xBase = 0, ring = groups.player.health.ring, groupXKey = "playerOffsetX", groupYKey = "playerOffsetY",
+      xBase = 0, groupXKey = "playerOffsetX", groupYKey = "playerOffsetY",
       portraitXKey = "playerPortraitOffsetX", portraitYKey = "playerPortraitOffsetY",
       showPortraitKey = "showPlayerPortrait" },
     pet = { holder = portraits.pet, side = petSide, size = petSize,
-      xBase = petX, ring = groups.pet.health.ring, groupXKey = "petOffsetX", groupYKey = "petOffsetY",
+      xBase = petX, groupXKey = "petOffsetX", groupYKey = "petOffsetY",
       portraitXKey = "petPortraitOffsetX", portraitYKey = "petPortraitOffsetY",
       showPortraitKey = "showPetPortrait" },
     target = { holder = portraits.target, side = groups.target.health.side, size = size,
-      xBase = 0, ring = groups.target.health.ring, groupXKey = "targetOffsetX", groupYKey = "targetOffsetY",
+      xBase = 0, groupXKey = "targetOffsetX", groupYKey = "targetOffsetY",
       portraitXKey = "targetPortraitOffsetX", portraitYKey = "targetPortraitOffsetY",
       showPortraitKey = "showTargetPortrait" },
     targettarget = { holder = portraits.tot, side = totSide, size = totSize,
-      xBase = totX, ring = groups.tot.health.ring, groupXKey = "totOffsetX", groupYKey = "totOffsetY",
+      xBase = totX, groupXKey = "totOffsetX", groupYKey = "totOffsetY",
       portraitXKey = "totPortraitOffsetX", portraitYKey = "totPortraitOffsetY",
       showPortraitKey = "showTargetTargetPortrait" },
   }
-  PlacePortrait(portraits.player, groups.player.health.side, size, 0, groups.player.health.ring)
-  PlacePortrait(portraits.pet, petSide, petSize, petX, groups.pet.health.ring)
-  PlacePortrait(portraits.target, groups.target.health.side, size, 0, groups.target.health.ring)
-  PlacePortrait(portraits.tot, totSide, totSize, totX, groups.tot.health.ring)
+  PlacePortrait(portraits.player, groups.player.health.side, size, 0)
+  PlacePortrait(portraits.pet, petSide, petSize, petX)
+  PlacePortrait(portraits.target, groups.target.health.side, size, 0)
+  PlacePortrait(portraits.tot, totSide, totSize, totX)
   PlaceTargetThreat()
   -- Sichere Klickbuttons duerfen im Kampf-Lockdown weder erzeugt noch
   -- umregistriert/verschoben werden. Die komplette Secure-Aktualisierung wird
@@ -2175,7 +2181,9 @@ module.OnLogin = function()
   end
   frame:RegisterUnitEvent("UNIT_LEVEL", "player", "target", "targettarget")
   frame:RegisterUnitEvent("UNIT_AURA", "player", "target")
+  -- SITUATION meldet nur Statuswechsel, LIST auch reine Wertaenderungen.
   frame:RegisterEvent("UNIT_THREAT_SITUATION_UPDATE")
+  frame:RegisterUnitEvent("UNIT_THREAT_LIST_UPDATE", "target")
   frame:RegisterUnitEvent("UNIT_PORTRAIT_UPDATE", "player", "target", "targettarget")
   frame:RegisterUnitEvent("UNIT_FACTION", "player", "target", "targettarget")
   frame:RegisterUnitEvent("UNIT_CLASSIFICATION_CHANGED", "target", "targettarget")
@@ -2207,7 +2215,7 @@ module.OnLogin = function()
     frame:RegisterEvent(event)
   end
   frame:SetScript("OnEvent", function(_, event, unit)
-    if event == "UNIT_THREAT_SITUATION_UPDATE" then
+    if event == "UNIT_THREAT_SITUATION_UPDATE" or event == "UNIT_THREAT_LIST_UPDATE" then
       UpdateTargetThreat()
     elseif event == "UNIT_AURA" then
       UpdateAuras()

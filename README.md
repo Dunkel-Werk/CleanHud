@@ -1,4 +1,4 @@
-# CleanHud 1.3.2
+# CleanHud 1.3.3
 
 Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanzeigen für Spieler, Begleiter, Ziel und Ziel des Ziels als Balken, geteilte Kugeln oder Bögen.
 
@@ -17,8 +17,8 @@ Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanz
 - Portrait und Stufe sind je Einheit abschaltbar. Seltene und Elite-Gegner erhalten einen eingefärbten Rahmen mit Lorbeerkranz.
 - Ein Klick auf das Portrait von Begleiter oder Ziel des Ziels visiert die Einheit an.
 - **+** unter dem Portrait von Spieler, Begleiter und Ziel öffnet das Kontextmenü, auch bei ausgeblendetem Portrait.
-- Auren: Buffs und Debuffs am Ziel, Debuffs am Spieler. Ziel-Debuffs zeigen die Restzeit in Sekunden (`s`), ab 100 Sekunden in Minuten (`m`), sofern der Client `AuraButton:SetDurationText` unterstützt.
-- Bedrohung in Prozent am Ziel-Portrait, sobald ein angreifbares Ziel gewählt ist.
+- Auren: Buffs und Debuffs am Ziel, Debuffs am Spieler. Debuffs zeigen die Restzeit in Sekunden (`s`), ab 100 Sekunden in Minuten (`m`), sofern der Client `AuraButton:SetDurationText` unterstützt.
+- Bedrohung in Prozent am Ziel-Portrait, sobald ein angreifbares Ziel gewählt ist. Bei 100 % greift das Ziel den Spieler an; die Entfernung zum Ziel ist berücksichtigt. Gibt der Client den Wert nicht frei, bleibt die Anzeige ausgeblendet.
 
 ### Einstellungen
 

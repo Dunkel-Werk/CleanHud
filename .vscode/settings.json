@@ -45,6 +45,14 @@
         "ACTION_BUTTON_SHOW_GRID_REASON_EVENT",
         "KeybindFrames_InQuickKeybindMode",
         "ACTION_BUTTON_SHOW_GRID_REASON_SPELLCOLLECTION",
-        "PixelUtil"
+        "PixelUtil",
+        "TargetFrame",
+        "DebuffFrame",
+        "NUM_CHAT_WINDOWS",
+        "UnitPopupFrames",
+        "UnitPopup_ShowMenu",
+        "AuraContainerSortMethod",
+        "AuraContainerSortDirection",
+        "CurveConstants"
     ]
 }

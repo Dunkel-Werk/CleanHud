@@ -141,7 +141,7 @@ end
 
 -- Der Bearbeitungsmodus braucht dauerhaft sichtbare Fenster.
 local function IsEditModeActive()
-  local manager = _G.EditModeManagerFrame
+  local manager = EditModeManagerFrame
   if not manager or not manager.IsEditModeActive then return false end
   local ok, active = pcall(manager.IsEditModeActive, manager)
   return ok and active == true
@@ -187,7 +187,7 @@ local function HookChatTab(controller, tab)
 end
 
 local function ScanFadeWindows()
-  local chatCount = tonumber(_G.NUM_CHAT_WINDOWS) or 10
+  local chatCount = tonumber(NUM_CHAT_WINDOWS) or 10
   for index = 1, chatCount do
     local chat = _G["ChatFrame" .. index]
     if chat then
@@ -352,7 +352,7 @@ end
 -- Blizzard kann das Zielfenster bei einer Zielauswahl erneut einblenden.
 -- Der Hook wendet die gespeicherte Einstellung auch auf dieses Einblenden an.
 local function HookTargetFrame()
-  local targetFrame = _G.TargetFrame
+  local targetFrame = TargetFrame
   if not targetFrame or targetFrameHooked == targetFrame or not targetFrame.HookScript then
     return
   end
@@ -373,7 +373,7 @@ local function HookDebuffFrame()
   if C_AddOns and C_AddOns.LoadAddOn then
     pcall(C_AddOns.LoadAddOn, "Blizzard_BuffFrame")
   end
-  local debuffFrame = _G.DebuffFrame
+  local debuffFrame = DebuffFrame
   if not debuffFrame or debuffFrameHooked == debuffFrame or not debuffFrame.HookScript then
     return
   end
@@ -391,7 +391,7 @@ local function ApplyTargetFrameVisibility()
     return
   end
   HookTargetFrame()
-  local targetFrame = _G.TargetFrame
+  local targetFrame = TargetFrame
   if targetFrame and targetFrame.SetAlpha then
     targetFrame:SetAlpha(0)
   end
