@@ -8,11 +8,13 @@ local module = {}
 local FRAME_OPTIONS = {
   { frame = "PlayerFrame", option = "hidePlayerFrame" },
   { frame = "TargetFrame", option = "hideTargetFrame", alpha = true },
+  { frame = "FocusFrame", option = "hideFocusFrame", alpha = true },
   { frame = "DebuffFrame", option = "hideDebuffFrame", alpha = true },
 }
 
 local applyFrame = nil
-local targetFrameHooked = nil
+-- Bereits mit einem OnShow-Hook versehene Einheitenfenster, Schluessel ist der Frame-Name.
+local unitFramesHooked = {}
 local debuffFrameHooked = nil
 local idleFadeFrame = nil
 local fadeControllers = {}
@@ -349,20 +351,20 @@ local function UpdateFadeWindows(elapsed)
   end
 end
 
--- Blizzard kann das Zielfenster bei einer Zielauswahl erneut einblenden.
+-- Blizzard kann Ziel- und Fokusfenster bei einer Auswahl erneut einblenden.
 -- Der Hook wendet die gespeicherte Einstellung auch auf dieses Einblenden an.
-local function HookTargetFrame()
-  local targetFrame = TargetFrame
-  if not targetFrame or targetFrameHooked == targetFrame or not targetFrame.HookScript then
+local function HookUnitFrame(frameName, option)
+  local unitFrame = _G[frameName]
+  if not unitFrame or unitFramesHooked[frameName] == unitFrame or not unitFrame.HookScript then
     return
   end
 
-  targetFrameHooked = targetFrame
-  targetFrame:HookScript("OnShow", function(frame)
-    if not ShouldHide("hideTargetFrame") then
+  unitFramesHooked[frameName] = unitFrame
+  unitFrame:HookScript("OnShow", function(frame)
+    if not ShouldHide(option) then
       return
     end
-    -- Das geschuetzte Zielfenster laesst sich im Kampf nicht zuverlaessig
+    -- Die geschuetzten Fenster lassen sich im Kampf nicht zuverlaessig
     -- ausblenden, etwa wenn ein Angreifer zum Ziel wird. Die Deckkraft kann
     -- angepasst werden, ohne den geschuetzten Sichtbarkeitszustand zu aendern.
     frame:SetAlpha(0)
@@ -386,14 +388,14 @@ local function HookDebuffFrame()
   end)
 end
 
-local function ApplyTargetFrameVisibility()
-  if not ShouldHide("hideTargetFrame") then
+local function ApplyUnitFrameVisibility(frameName, option)
+  if not ShouldHide(option) then
     return
   end
-  HookTargetFrame()
-  local targetFrame = TargetFrame
-  if targetFrame and targetFrame.SetAlpha then
-    targetFrame:SetAlpha(0)
+  HookUnitFrame(frameName, option)
+  local unitFrame = _G[frameName]
+  if unitFrame and unitFrame.SetAlpha then
+    unitFrame:SetAlpha(0)
   end
 end
 
@@ -403,7 +405,8 @@ function module.Apply()
     return
   end
   SetFadeEnabled()
-  HookTargetFrame()
+  HookUnitFrame("TargetFrame", "hideTargetFrame")
+  HookUnitFrame("FocusFrame", "hideFocusFrame")
   HookDebuffFrame()
   for _, entry in ipairs(FRAME_OPTIONS) do
     if entry.alpha then
@@ -478,11 +481,19 @@ function module.OnLogin()
     applyFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
     applyFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
     applyFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
+    applyFrame:RegisterEvent("PLAYER_FOCUS_CHANGED")
     applyFrame:SetScript("OnEvent", function(_, event)
-      if event == "PLAYER_TARGET_CHANGED" then
-        ApplyTargetFrameVisibility()
+      if event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_FOCUS_CHANGED" then
+        local function ApplyVisibility()
+          if event == "PLAYER_TARGET_CHANGED" then
+            ApplyUnitFrameVisibility("TargetFrame", "hideTargetFrame")
+          else
+            ApplyUnitFrameVisibility("FocusFrame", "hideFocusFrame")
+          end
+        end
+        ApplyVisibility()
         if not InCombatLockdown() and C_Timer and C_Timer.After then
-          C_Timer.After(0, ApplyTargetFrameVisibility)
+          C_Timer.After(0, ApplyVisibility)
         end
       else
         module.Apply()

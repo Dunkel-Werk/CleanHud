@@ -1,6 +1,6 @@
 # CleanHud
 
-CleanHud puts the health and resource displays for your player, pet, target, and target of target close to the center of the action. Choose a visual style to suit your setup: slim vertical bars, split spheres, or curved radial arcs. Each style comes with its own default layout and remembers your size and positions, so you can switch the look without having to reposition every unit from scratch.
+CleanHud puts the health and resource displays for your player, pet, target, target of target, and focus target close to the center of the action. Choose a visual style to suit your setup: slim vertical bars, split spheres, or curved radial arcs. Each style comes with its own default layout and remembers your size and positions, so you can switch the look without having to reposition every unit from scratch.
 
 The examples show the same HUD arrangement in all three styles. Portraits and levels identify each unit, while health and resource values sit beside their matching displays. Choose the compact bar layout, the rounded split sphere, or the arc layout to frame the center of your screen without relying on the default unit frames.
 
@@ -17,15 +17,16 @@ The examples show the same HUD arrangement in all three styles. Portraits and le
 
 *   Three display styles: slim vertical bars, split spheres, and radial arcs.
 *   Base size and HUD scale adjustable with sliders, plus opacity in combat, with a target, and at rest.
-*   Move unit groups, portraits, health values, and resource values independently, by entering values or with drag handles. A continuous preview helps while the Position tab is open.
-*   Size and positions are stored separately for each style. A one-click reset restores the defaults of the active style.
-*   Optional health and resource values shown as numbers, percentages, or both.
+*   Move unit groups, portraits, health values, and resource values independently, by entering values or with drag handles. Gold outlines and a continuous preview help while the Position tab is open.
+*   Size, positions, and text alignment are stored separately for each style. A one-click reset restores the defaults of the active style.
+*   Optional health and resource values shown as numbers, percentages, or both, with adjustable text alignment.
 *   Incoming direct heals shown behind the current health value.
 *   Optional portraits, levels, context menu buttons, and native aura displays. Rare and elite units get a colored ring with a laurel wreath.
+*   Focus target display with its own position; left-click the portrait to target your focus.
 *   Target threat percentage that can be positioned independently.
 *   Custom colors for health, resources, and the borders and scale marks of the displays. Using a custom health color disables the automatic red low-health coloring.
 *   Vector graphics for clean edges at different scales.
-*   Options to hide the Blizzard player and target frames and the player debuff display.
+*   Options to hide the Blizzard player, target, and focus frames and the player debuff display.
 *   Optional chat and quest tracker fading. The chat reappears for whisper, group, and guild messages.
 *   Chat windows can be resized up to the size of the screen.
 *   English and German settings, plus a minimap button for quick access.
@@ -69,6 +70,27 @@ Portraits, levels, and value labels can be moved independently of the main unit 
 ***
 
 # Changelog
+
+## 1.4.0
+
+### Added
+
+*   Focus target display with health, resource, portrait, and level, enabled by default. It appears above and slightly to the right of the target of target while a focus is set, and can be moved or turned off in the settings. Left-click the portrait to target your focus.
+*   Option to hide the Blizzard focus frame, disabled by default.
+*   Thin gold outlines show the extent of each unit group while positioning. Portraits, values, and the threat display are outlined on mouse hover and while dragging.
+*   Left or right text alignment for health and resource values, set separately for each unit in the Position tab and saved per display style. The default stays automatic.
+
+### Changed
+
+*   The target-of-target level now sits directly below the portrait.
+*   Health and resource values of all units now sit closer together.
+*   The drag handle labels of the unit groups are now bold, so they stand out from the other handles.
+*   The preview now shows health and resource values in the selected format (number, percentage, both, or off).
+*   The settings window is taller, so less scrolling is needed.
+
+### Fixed
+
+*   The target-of-target portrait did not follow the mouse while being dragged.
 
 ## 1.3.3
 
@@ -192,7 +214,7 @@ Portraits, levels, and value labels can be moved independently of the main unit 
 
 # CleanHud (Deutsch)
 
-CleanHud bringt die Lebens- und Ressourcenanzeigen für Spieler, Begleiter, Ziel und Ziel des Ziels nah an das Kampfgeschehen. Wähle die passende Darstellung: schmale senkrechte Balken, geteilte Kugeln oder geschwungene Bögen. Jede Form bringt ein eigenes Standardlayout mit und merkt sich Größe und Positionen; beim Wechsel der Form musst du die Einheiten also nicht von Grund auf neu positionieren.
+CleanHud bringt die Lebens- und Ressourcenanzeigen für Spieler, Begleiter, Ziel, Ziel des Ziels und Fokus nah an das Kampfgeschehen. Wähle die passende Darstellung: schmale senkrechte Balken, geteilte Kugeln oder geschwungene Bögen. Jede Form bringt ein eigenes Standardlayout mit und merkt sich Größe und Positionen; beim Wechsel der Form musst du die Einheiten also nicht von Grund auf neu positionieren.
 
 Die Beispiele zeigen dieselbe HUD-Anordnung in allen drei Formen. Portraits und Stufen machen die Einheiten erkennbar, Lebens- und Ressourcenwerte stehen jeweils neben ihrer Anzeige. Wähle die kompakte Balkenansicht, die runde geteilte Kugel oder die Bogenansicht, die den Bildschirmmittelpunkt einrahmt und unabhängig von den Standard-Einheitenfenstern funktioniert.
 
@@ -208,15 +230,16 @@ Die Beispiele zeigen dieselbe HUD-Anordnung in allen drei Formen. Portraits und 
 
 *   Drei Darstellungsformen: schmale senkrechte Balken, geteilte Kugeln und Bögen.
 *   Grundgröße und HUD-Skalierung per Schieberegler, dazu die Deckkraft im Kampf, mit Ziel und in Ruhe.
-*   Einheiten-Gruppen, Portraits, Lebenswerte und Ressourcenwerte getrennt verschieben, per Zahleneingabe oder mit Ziehgriffen. Eine durchgehende Vorschau hilft, solange der Tab „Position“ offen ist.
-*   Größe und Positionen werden je Form gespeichert. Ein Klick stellt die Standardwerte der aktiven Form wieder her.
-*   Werte optional als Zahlen, Prozent oder beides anzeigen.
+*   Einheiten-Gruppen, Portraits, Lebenswerte und Ressourcenwerte getrennt verschieben, per Zahleneingabe oder mit Ziehgriffen. Goldene Rahmen und eine durchgehende Vorschau helfen, solange der Tab „Position“ offen ist.
+*   Größe, Positionen und Textausrichtung werden je Form gespeichert. Ein Klick stellt die Standardwerte der aktiven Form wieder her.
+*   Werte optional als Zahlen, Prozent oder beides anzeigen, mit wählbarer Textausrichtung.
 *   Eingehende direkte Heilung erscheint hinter dem aktuellen Lebenswert.
 *   Optionale Portraits, Stufen, Kontextmenüknöpfe und native Aura-Anzeigen. Seltene und Elite-Gegner erhalten einen farbigen Ring mit Lorbeerkranz.
+*   Anzeige für das Fokus-Ziel, eigenständig positionierbar; ein Linksklick auf das Portrait wählt den Fokus als Ziel.
 *   Bedrohung des Ziels in Prozent, unabhängig positionierbar.
 *   Eigene Farben für Leben, Ressourcen sowie Rahmen und Markierungen der Anzeigen. Eine eigene Lebensfarbe deaktiviert die automatische Rotfärbung bei niedrigem Lebensstand.
 *   Vektorgrafiken für saubere Kanten bei unterschiedlicher Skalierung.
-*   Optionen zum Ausblenden der Blizzard-Spieler- und Zielfenster sowie der Debuffanzeige des Spielers.
+*   Optionen zum Ausblenden der Blizzard-Spieler-, Ziel- und Fokusfenster sowie der Debuffanzeige des Spielers.
 *   Chat und Questtracker lassen sich bei Nichtbenutzung automatisch ausblenden. Bei Flüster-, Gruppen- und Gildennachrichten erscheint der Chat wieder.
 *   Chatfenster lassen sich bis auf Bildschirmgröße vergrößern.
 *   Deutsche und englische Einstellungen sowie eine Minimap-Schaltfläche für den schnellen Zugriff.

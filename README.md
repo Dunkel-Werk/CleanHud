@@ -1,6 +1,6 @@
-# CleanHud 1.3.3
+# CleanHud 1.4.0
 
-Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanzeigen für Spieler, Begleiter, Ziel und Ziel des Ziels als Balken, geteilte Kugeln oder Bögen.
+Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanzeigen für Spieler, Begleiter, Ziel, Ziel des Ziels und Fokus als Balken, geteilte Kugeln oder Bögen.
 
 ## Funktionen
 
@@ -15,25 +15,28 @@ Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanz
 ### Portraits, Auren und Bedrohung
 
 - Portrait und Stufe sind je Einheit abschaltbar. Seltene und Elite-Gegner erhalten einen eingefärbten Rahmen mit Lorbeerkranz.
-- Ein Klick auf das Portrait von Begleiter oder Ziel des Ziels visiert die Einheit an.
+- Ein Klick auf das Portrait von Begleiter, Ziel des Ziels oder Fokus visiert die Einheit an.
+- Der Fokus (`/focus`, löschen mit `/clearfocus`) erscheint nur, solange er gesetzt ist; ohne Auren, Menüknopf und Bedrohung.
 - **+** unter dem Portrait von Spieler, Begleiter und Ziel öffnet das Kontextmenü, auch bei ausgeblendetem Portrait.
 - Auren: Buffs und Debuffs am Ziel, Debuffs am Spieler. Debuffs zeigen die Restzeit in Sekunden (`s`), ab 100 Sekunden in Minuten (`m`), sofern der Client `AuraButton:SetDurationText` unterstützt.
 - Bedrohung in Prozent am Ziel-Portrait, sobald ein angreifbares Ziel gewählt ist. Bei 100 % greift das Ziel den Spieler an; die Entfernung zum Ziel ist berücksichtigt. Gibt der Client den Wert nicht frei, bleibt die Anzeige ausgeblendet.
 
 ### Einstellungen
 
-- Größe und Positionen gelten je Form. Beim ersten Wechsel gilt der Standard der Form, danach das zuletzt genutzte Layout.
+- Größe, Positionen und Textausrichtung gelten je Form. Beim ersten Wechsel gilt der Standard der Form, danach das zuletzt genutzte Layout.
 - Global: Größe 100 bis 500 (Standard 150), Skalierung 1 bis 5 (Standard 1,5), beide per Schieberegler oder Eingabe, Farben und Deckkraft (im Kampf, mit Ziel, in Ruhe).
 - Eine eigene Lebensfarbe schaltet die Rotfärbung bei niedrigem Leben ab.
 - Farbe von Rahmen und Skalenmarkierungen der Lebens- und Ressourcenanzeigen wählbar (Tab „Farben“, Standard: graue Rahmen, helle durchscheinende Markierungen), gemeinsam für alle Einheiten und Formen. Portraitrahmen bleiben unverändert.
 - Positionen je Einheit: Gruppe, Lebenswert, Ressourcenwert, Portrait und die Bedrohung des Ziels, per X/Y-Wert oder mit Ziehgriffen bei geöffnetem Einstellungsfenster. Stufe, Menüknopf und Auren folgen dem Portrait.
-- **Zurücksetzen** im Tab „Position“ betrifft nur die aktive Form: Standardgröße, X-Werte Spieler −75, Begleiter −175, Ziel 75, Ziel des Ziels 175 (Bögen: 50); alle übrigen Versätze 0.
-- Im Tab „Position“ zeigt das HUD durchgehend feste Vorschauwerte, **auch im Kampf**. Ohne passende Einheit dient das Spielerportrait als Platzhalter; ausgeblendete Elemente bleiben ausgeblendet.
+- Textausrichtung von Lebens- und Ressourcenwert je Einheit getrennt wählbar (Tab „Position“): automatisch (Standard, nach Form und freiem Platz), links- oder rechtsbündig. Beim Umschalten kann der Text um einige Pixel springen.
+- Goldene Rahmen zeigen beim Positionieren die Ausdehnung: um jede Gruppe (ohne Auren) dauerhaft, um Portrait, Werte und Bedrohung bei Mauskontakt und beim Ziehen. Die Rahmenbreite der Werte ist ein Richtwert, da geschützte Texte nicht messbar sind.
+- **Zurücksetzen** im Tab „Position“ betrifft nur die aktive Form: Standardgröße, X-Werte Spieler −75, Begleiter −175, Ziel 75, Ziel des Ziels 175 (Bögen: 50), Fokus 215 (Bögen: 90) bei Y 120; alle übrigen Versätze 0, Textausrichtung automatisch.
+- Im Tab „Position“ zeigt das HUD durchgehend feste Vorschauwerte im eingestellten Format (Zahl, Prozent, beides oder aus), **auch im Kampf**. Ohne passende Einheit dient das Spielerportrait als Platzhalter; ausgeblendete Elemente bleiben ausgeblendet.
 - Oberfläche auf Deutsch und Englisch.
 
 ### Blizzard-Oberfläche
 
-- Spieler- und Zielfenster (Standard: sichtbar) sowie die Debuffanzeige des Spielers (Standard: ausgeblendet) sind getrennt ausblendbar, solange das HUD eingeschaltet ist.
+- Spieler-, Ziel- und Fokusfenster (Standard: sichtbar) sowie die Debuffanzeige des Spielers (Standard: ausgeblendet) sind getrennt ausblendbar, solange das HUD eingeschaltet ist.
 - Chat und Questtracker blenden nach fünf Sekunden ohne Mauskontakt aus (Standard: an, getrennt abschaltbar). Der Chat erscheint beim Schreiben sowie bei Flüster-, Gruppen- (auch Schlachtzug und Instanz) und Gildennachrichten (auch Offizierschat) wieder. Im Bearbeitungsmodus von Blizzard bleiben beide sichtbar.
 - Schmale Rahmen für Minimap und Minimap-Knöpfe (Standard: an, unabhängig vom HUD). Die Nordmarkierung bleibt nur bei mitdrehender Minimap. Addon-Knöpfe werden am üblichen Rahmen (`MiniMap-TrackingBorder`) erkannt, anders gestaltete bleiben unverändert. Lädt eine SVG nicht, bleibt der Originalrahmen.
 - Rahmen von Lupe, Zonenname, Kalender und Addon-Zähler über der Minimap ausblendbar (Standard: ausgeblendet, unabhängig vom HUD).
@@ -59,7 +62,7 @@ Die Einstellungen öffnen sich auch über die Minimap-Schaltfläche.
 
 - Das Ausblenden des Questtrackers ist im Forever-Client nicht zuverlässig.
 - Klickflächen und Menüknöpfe lassen sich im Kampf nicht ändern; Änderungen greifen nach Kampfende.
-- Das Zielfenster wird nur über die Deckkraft ausgeblendet, damit die Option auch im Kampf wirkt.
+- Ziel- und Fokusfenster werden nur über die Deckkraft ausgeblendet, damit die Option auch im Kampf wirkt. Die unsichtbaren Fenster können weiterhin Mausklicks annehmen.
 
 ## Fehlersuche
 

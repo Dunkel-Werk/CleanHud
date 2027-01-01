@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.4.0
+
+### Added
+
+- Focus target display with health, resource, portrait, and level, enabled by default. It appears above and slightly to the right of the target of target while a focus is set, and can be moved or turned off in the settings. Left-click the portrait to target your focus.
+- Option to hide the Blizzard focus frame, disabled by default.
+- Thin gold outlines show the extent of each unit group while positioning. Portraits, values, and the threat display are outlined on mouse hover and while dragging.
+- Left or right text alignment for health and resource values, set separately for each unit in the Position tab and saved per display style. The default stays automatic.
+
+### Changed
+
+- The target-of-target level now sits directly below the portrait.
+- Health and resource values of all units now sit closer together.
+- The drag handle labels of the unit groups are now bold, so they stand out from the other handles.
+- The preview now shows health and resource values in the selected format (number, percentage, both, or off).
+- The settings window is taller, so less scrolling is needed.
+
+### Fixed
+
+- The target-of-target portrait did not follow the mouse while being dragged.
+
 ## 1.3.3
 
 ### Changed

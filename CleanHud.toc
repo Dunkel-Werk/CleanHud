@@ -2,7 +2,7 @@
 ## Title: CleanHud
 ## Notes: Customizable health and resource HUD with bars, spheres, and arcs.
 ## Notes-deDE: Anpassbare Lebens- und Ressourcenanzeige mit Balken, Kugeln und Bögen.
-## Version: 1.3.3
+## Version: 1.4.0
 ## IconTexture: Interface\AddOns\CleanHud\media\logo_cleanhud.png
 ## SavedVariables: CleanHudDB
 

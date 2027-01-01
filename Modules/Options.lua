@@ -4,7 +4,7 @@
 
 local module = {}
 local L = CleanHud.L
-local PANEL_WIDTH, PANEL_HEIGHT = 680, 560
+local PANEL_WIDTH, PANEL_HEIGHT = 680, 640
 local SIDEBAR_WIDTH = 148
 local CONTENT_WIDTH = PANEL_WIDTH - SIDEBAR_WIDTH - 36
 local SCROLL_WIDTH = CONTENT_WIDTH - 40
@@ -25,7 +25,8 @@ local currentSubTab
 local decimalComma = GetLocale and GetLocale() == "deDE"
 
 local TEXT_MODES = { "none", "percent", "value", "both" }
-local FILL_MODES = { "vertical", "sphere", "radial" }
+local ALIGN_MODES = { "auto", "left", "right" }
+local FILL_MODES ={ "vertical", "sphere", "radial" }
 local POSITION_KEYS = {
   playerOffsetX = true, playerOffsetY = true,
   playerValuesOffsetX = true, playerValuesOffsetY = true,
@@ -48,6 +49,11 @@ local POSITION_KEYS = {
   totHealthValuesOffsetX = true, totHealthValuesOffsetY = true,
   totPowerValuesOffsetX = true, totPowerValuesOffsetY = true,
   totPortraitOffsetX = true, totPortraitOffsetY = true,
+  focusOffsetX = true, focusOffsetY = true,
+  focusValuesOffsetX = true, focusValuesOffsetY = true,
+  focusHealthValuesOffsetX = true, focusHealthValuesOffsetY = true,
+  focusPowerValuesOffsetX = true, focusPowerValuesOffsetY = true,
+  focusPortraitOffsetX = true, focusPortraitOffsetY = true,
 }
 
 local function ChoiceLabel(value)
@@ -355,7 +361,9 @@ local function AddSlider(label, key, minValue, maxValue, step, format, onSlide)
 end
 
 -- setValue ersetzt optional das direkte Schreiben in die DB.
-local function AddDropdown(label, key, choices, setValue)
+-- tooltipKey: gemeinsamer Tooltip mehrerer Felder, sonst gilt key.
+local function AddDropdown(label, key, choices, setValue, tooltipKey)
+  tooltipKey = tooltipKey or key
   local row = LabelRow(label)
   local dropdown = CreateFrame("Frame", nil, row, "UIDropDownMenuTemplate")
   dropdown:SetPoint("RIGHT", row, "RIGHT", 8, 0)
@@ -391,10 +399,16 @@ local function AddDropdown(label, key, choices, setValue)
     UIDropDownMenu_SetText(dropdown, ChoiceLabel(value))
   end
   row.Refresh = Refresh
-  AddTooltip(row, key)
-  AddTooltip(dropdown, key)
-  AddTooltip(dropdown.Button, key)
+  AddTooltip(row, tooltipKey)
+  AddTooltip(dropdown, tooltipKey)
+  AddTooltip(dropdown.Button, tooltipKey)
   return row
+end
+
+-- Textausrichtung von Leben und Ressource einer Einheit.
+local function AddAlignment(prefix)
+  AddDropdown(L("align_health"), prefix .. "HealthAlign", ALIGN_MODES, nil, "healthAlign")
+  AddDropdown(L("align_power"), prefix .. "PowerAlign", ALIGN_MODES, nil, "powerAlign")
 end
 
 -- isCore: Farbe liegt in CleanHudDB statt in den HUD-Optionen.
@@ -643,14 +657,18 @@ function module.CreatePanel()
     { id = "pet", label = L("drag_pet") },
     { id = "target", label = L("drag_target") },
     { id = "tot", label = L("drag_target_of_target") },
+    { id = "focus", label = L("drag_focus") },
   }
-  local subTabWidth = 110
+  -- Fuenf Tabs muessen nebeneinander in den Inhaltsbereich passen.
+  local subTabWidth = 93
   for index, definition in ipairs(positionTabDefinitions) do
     local subTabId = definition.id
     local button = CreateFrame("Button", nil, contentPanel, "UIPanelButtonTemplate")
     button:SetSize(subTabWidth, 25)
-    button:SetPoint("TOPLEFT", contentPanel, "TOPLEFT", 10 + (index - 1) * 114, -10)
+    button:SetPoint("TOPLEFT", contentPanel, "TOPLEFT", 10 + (index - 1) * (subTabWidth + 3), -10)
     button:SetText(definition.label)
+    button:SetNormalFontObject("GameFontNormalSmall")
+    button:SetHighlightFontObject("GameFontHighlightSmall")
     local marker = button:CreateTexture(nil, "ARTWORK")
     marker:SetTexture("Interface\\Buttons\\WHITE8X8")
     marker:SetSize(3, 15)
@@ -735,6 +753,7 @@ function module.CreatePanel()
   AddCheck(L("fade_quest_tracker"), "fadeQuestTracker", true)
   AddCheck(L("hide_player_frame"), "hidePlayerFrame", true)
   AddCheck(L("hide_target_frame"), "hideTargetFrame", true)
+  AddCheck(L("hide_focus_frame"), "hideFocusFrame", true)
   AddCheck(L("hide_debuff_frame"), "hideDebuffFrame", true)
   AddCheck(L("thin_minimap_border"), "thinMinimapBorder", true)
   AddCheck(L("hide_minimap_header_borders"), "hideMinimapHeaderBorders", true)
@@ -756,6 +775,7 @@ function module.CreatePanel()
   AddNumber(L("player_health_values_y"), "playerHealthValuesOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("player_power_values_x"), "playerPowerValuesOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("player_power_values_y"), "playerPowerValuesOffsetY", -1000, 1000, "%.0f")
+  AddAlignment("player")
   AddNumber(L("player_portrait_x"), "playerPortraitOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("player_portrait_y"), "playerPortraitOffsetY", -1000, 1000, "%.0f")
 
@@ -770,6 +790,7 @@ function module.CreatePanel()
   AddNumber(L("pet_health_values_y"), "petHealthValuesOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("pet_power_values_x"), "petPowerValuesOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("pet_power_values_y"), "petPowerValuesOffsetY", -1000, 1000, "%.0f")
+  AddAlignment("pet")
   AddNumber(L("pet_portrait_x"), "petPortraitOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("pet_portrait_y"), "petPortraitOffsetY", -1000, 1000, "%.0f")
 
@@ -784,6 +805,7 @@ function module.CreatePanel()
   AddNumber(L("target_health_values_y"), "targetHealthValuesOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("target_power_values_x"), "targetPowerValuesOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("target_power_values_y"), "targetPowerValuesOffsetY", -1000, 1000, "%.0f")
+  AddAlignment("target")
   AddNumber(L("target_portrait_x"), "targetPortraitOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("target_portrait_y"), "targetPortraitOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("target_threat_x"), "targetThreatOffsetX", -1000, 1000, "%.0f")
@@ -800,8 +822,24 @@ function module.CreatePanel()
   AddNumber(L("tot_health_values_y"), "totHealthValuesOffsetY", -1000, 1000, "%.0f")
   AddNumber(L("tot_power_values_x"), "totPowerValuesOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("tot_power_values_y"), "totPowerValuesOffsetY", -1000, 1000, "%.0f")
+  AddAlignment("tot")
   AddNumber(L("tot_portrait_x"), "totPortraitOffsetX", -1000, 1000, "%.0f")
   AddNumber(L("tot_portrait_y"), "totPortraitOffsetY", -1000, 1000, "%.0f")
+
+  currentSubTab = "focus"
+  AddSection(L("drag_focus"))
+  LabelRow(L("drag_hint"))
+  AddNumber(L("focus_x"), "focusOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("focus_y"), "focusOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("focus_values_x"), "focusValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("focus_values_y"), "focusValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("focus_health_values_x"), "focusHealthValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("focus_health_values_y"), "focusHealthValuesOffsetY", -1000, 1000, "%.0f")
+  AddNumber(L("focus_power_values_x"), "focusPowerValuesOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("focus_power_values_y"), "focusPowerValuesOffsetY", -1000, 1000, "%.0f")
+  AddAlignment("focus")
+  AddNumber(L("focus_portrait_x"), "focusPortraitOffsetX", -1000, 1000, "%.0f")
+  AddNumber(L("focus_portrait_y"), "focusPortraitOffsetY", -1000, 1000, "%.0f")
   currentSubTab = nil
   AddButton(L("reset_positions"), function()
     if not ArcDB() then return end
@@ -857,6 +895,8 @@ function module.CreatePanel()
   AddDropdown(L("target_power"), "textTargetPower", TEXT_MODES)
   AddDropdown(L("target_of_target_health"), "textTotHealth", TEXT_MODES)
   AddDropdown(L("target_of_target_power"), "textTotPower", TEXT_MODES)
+  AddDropdown(L("focus_health"), "textFocusHealth", TEXT_MODES)
+  AddDropdown(L("focus_power"), "textFocusPower", TEXT_MODES)
 
   currentTab = "elements"
   AddSection(L("section_elements"))
@@ -871,6 +911,9 @@ function module.CreatePanel()
   AddCheck(L("target_of_target"), "showTargetTarget")
   AddCheck(L("target_of_target_portrait"), "showTargetTargetPortrait")
   AddCheck(L("target_of_target_level"), "showTargetTargetLevel")
+  AddCheck(L("focus_arcs"), "showFocus")
+  AddCheck(L("focus_portrait"), "showFocusPortrait")
+  AddCheck(L("focus_level"), "showFocusLevel")
 
   currentTab = "advanced"
   local copyDebugButton

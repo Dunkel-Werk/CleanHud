@@ -1,6 +1,6 @@
 -- CleanHud: ArcHud-Modul.
 -- Zeigt Lebens- und Ressourcenanzeigen der Einheiten als Balken, Kugeln oder Boegen:
--- Spieler und Begleiter links, Ziel und Ziel des Ziels rechts.
+-- Spieler und Begleiter links, Ziel, Ziel des Ziels und Fokus rechts.
 -- Lizenzhinweise: THIRD_PARTY_LICENSES.txt.
 --
 -- Hinweise zur Laufzeit:
@@ -14,6 +14,7 @@
 -- - Kalibrierung live justierbar: /cleanhud calib left|right start|finish|reverse <wert>.
 -- - Texturen liegen in CleanHud\media; alle HUD-Elemente sind SVG-Dateien.
 -- - Ziel des Ziels: kleines Bogenpaar (55 %) und Mini-Portrait rechts neben den Zielboegen.
+-- - Fokus: gleiche Groesse und Seite wie Ziel des Ziels, im Standard rechts darueber.
 
 local module = {}
 local L = CleanHud.L
@@ -31,7 +32,10 @@ local TOT_SCALE = 0.55
 local TOT_MARGIN = 10
 local TEXT_LABEL_WIDTH, TEXT_LABEL_GAP, TEXT_SCREEN_MARGIN = 68, 5, 6
 local BAR_TEXT_GAP = 3
-local TEXT_STACK_LINE_HEIGHT, TEXT_STACK_GAP = 14, 4
+-- Goldene Rahmen beim Positionieren: Abstand zum Element und angenommene Breite der Werte.
+-- Um diese Breite wird auch der Ankerpunkt bei abweichender Textausrichtung versetzt.
+local OUTLINE_PADDING, OUTLINE_VALUE_WIDTH = 3, 36
+local TEXT_STACK_LINE_HEIGHT, TEXT_STACK_GAP = 11, 3
 local AURA_ICON_SIZE, AURA_ICON_GAP, AURA_ICON_LIMIT = 18, 1, 6
 local MENU_BUTTON_SIZE = 14
 
@@ -64,11 +68,11 @@ local ARC_SLOTS = { { "left", "outer" }, { "left", "inner" }, { "right", "inner"
 local ARC_KEYS = { "myPower", "myHealth", "targetHealth", "targetPower" }
 
 local defaults = {
-  dbVersion = 13,
+  dbVersion = 14,
   enabled = true,
   scale = 1.5,
   size = 150,
-  -- Individuelle Verschiebungen der vier Arc-Gruppen (relativ zum Hauptframe,
+  -- Individuelle Verschiebungen der Arc-Gruppen (relativ zum Hauptframe,
   -- justierbar per Slidern im Optionen-Bereich "Position der Gruppen").
   playerOffsetX = -75,
   playerOffsetY = 0,
@@ -112,6 +116,17 @@ local defaults = {
   totPowerValuesOffsetY = 0,
   totPortraitOffsetX = 0,
   totPortraitOffsetY = 0,
+  -- Ueber dem Ziel des Ziels; weiter rechts, damit die Auren des Ziels frei bleiben.
+  focusOffsetX = 215,
+  focusOffsetY = 120,
+  focusValuesOffsetX = 0,
+  focusValuesOffsetY = 0,
+  focusHealthValuesOffsetX = 0,
+  focusHealthValuesOffsetY = 0,
+  focusPowerValuesOffsetX = 0,
+  focusPowerValuesOffsetY = 0,
+  focusPortraitOffsetX = 0,
+  focusPortraitOffsetY = 0,
   arcOrder = table.concat(ARC_KEYS, ","),
   alphaCombat = 1,
   alphaTarget = 1,
@@ -143,6 +158,22 @@ local defaults = {
   showTargetTargetLevel = true,
   textTotHealth = "none",
   textTotPower = "none",
+  showFocus = true,
+  showFocusPortrait = true,
+  showFocusLevel = true,
+  textFocusHealth = "none",
+  textFocusPower = "none",
+  -- Textausrichtung der Werte: "auto", "left" oder "right"; wird je Form gespeichert.
+  playerHealthAlign = "auto",
+  playerPowerAlign = "auto",
+  petHealthAlign = "auto",
+  petPowerAlign = "auto",
+  targetHealthAlign = "auto",
+  targetPowerAlign = "auto",
+  totHealthAlign = "auto",
+  totPowerAlign = "auto",
+  focusHealthAlign = "auto",
+  focusPowerAlign = "auto",
   fillMode = "vertical",
   fillFeather = 0,
   -- Kalibrierung passend zur Geometrie der Bogen-SVGs (Union Track+Fill plus eps):
@@ -160,9 +191,9 @@ local defaults = {
 local SHAPE_LAYOUTS = {
   vertical = {},
   sphere = {},
-  -- Bei Boegen rueckt ApplySettings das Ziel des Ziels bereits neben die Zielboegen
-  -- (totX); der allgemeine Versatz von 175 kaeme sonst noch einmal hinzu.
-  radial = { totOffsetX = 50 },
+  -- Bei Boegen rueckt ApplySettings Ziel des Ziels und Fokus bereits neben die Zielboegen
+  -- (totX); die allgemeinen Versaetze kaemen sonst noch einmal hinzu.
+  radial = { totOffsetX = 50, focusOffsetX = 90 },
 }
 
 -- UI-Referenzen bleiben lokal und werden nicht global sichtbar.
@@ -188,12 +219,12 @@ local function GetDB()
   return CleanHudDB.arcs
 end
 
--- Standardlayout einer Form: Groesse und alle Positionsversaetze.
+-- Standardlayout einer Form: Groesse, alle Positionsversaetze und Textausrichtungen.
 local function DefaultLayout(mode)
   local overrides = SHAPE_LAYOUTS[mode] or {}
   local layout = {}
   for key, value in pairs(defaults) do
-    if key == "size" or key:find("Offset[XY]$") then
+    if key == "size" or key:find("Offset[XY]$") or key:find("Align$") then
       layout[key] = overrides[key] or value
     end
   end
@@ -299,6 +330,20 @@ local function EnsureDefaults()
     local radialLayout = db.fillMode == "radial" and db or db.layouts and db.layouts.radial
     if radialLayout and tonumber(radialLayout.totOffsetX) == 175 then
       radialLayout.totOffsetX = SHAPE_LAYOUTS.radial.totOffsetX
+    end
+  end
+  -- Neuer Fokus: in vorhandenen Layouts ueber das evtl. verschobene Ziel des Ziels setzen.
+  if oldVersion < 14 then
+    local function PlaceFocus(layout)
+      local size = tonumber(layout.size) or defaults.size
+      layout.focusOffsetX = (tonumber(layout.totOffsetX) or defaults.totOffsetX) + 40
+      -- Hoehe von Anzeige und Portrait; ergibt bei Standardgroesse den Standardversatz 120.
+      layout.focusOffsetY = (tonumber(layout.totOffsetY) or defaults.totOffsetY)
+        + math.floor(size * 0.62 * TOT_SCALE + 69)
+    end
+    PlaceFocus(db)
+    for _, layout in pairs(db.layouts or {}) do
+      PlaceFocus(layout)
     end
   end
   local function Merge(target, defs)
@@ -798,9 +843,34 @@ local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferL
     if textMode == "none" then return 0 end
     return 1
   end
-  local stackOffset = (TEXT_STACK_LINE_HEIGHT * (LineCount(firstMode) + LineCount(secondMode))) / 4
-    + TEXT_STACK_GAP / 2
-  local anchor = useLeft and "RIGHT" or "LEFT"
+  local lineCount = LineCount(firstMode) + LineCount(secondMode)
+  if lineCount == 0 then
+    -- Beide Werte aus: Die Ziehgriffe bleiben sichtbar, daher je eine Zeile freihalten.
+    lineCount = 2
+  end
+  local stackOffset = TEXT_STACK_LINE_HEIGHT * lineCount / 4 + TEXT_STACK_GAP / 2
+  -- Eigene Ausrichtung je Wert. Weicht sie von der automatischen ab, wechselt der Anker
+  -- auf die andere Textseite; der Versatz haelt den Textblock dabei etwa an seiner Stelle.
+  local function ApplyAlignment(text, key)
+    local alignment = db[string.lower(firstArc:GetParent().prefix) .. key]
+    local alignRight = useLeft
+    if alignment == "left" then
+      alignRight = false
+    elseif alignment == "right" then
+      alignRight = true
+    end
+    text.growLeft = alignRight
+    text:SetJustifyH(alignRight and "RIGHT" or "LEFT")
+    local shift = 0
+    if alignRight ~= useLeft then
+      shift = useLeft and -OUTLINE_VALUE_WIDTH or OUTLINE_VALUE_WIDTH
+    end
+    return alignRight and "RIGHT" or "LEFT", shift
+  end
+  local firstAnchor, firstShift = ApplyAlignment(firstText, "HealthAlign")
+  local secondAnchor, secondShift = ApplyAlignment(secondText, "PowerAlign")
+  local firstX = offsetX + firstOffsetX + firstShift
+  local secondX = offsetX + secondOffsetX + secondShift
   local proximity
   if isVertical then
     proximity = 0
@@ -829,36 +899,40 @@ local function PlaceTextPair(firstText, firstArc, secondText, secondArc, preferL
   end
   firstText:SetWidth(TEXT_LABEL_WIDTH)
   secondText:SetWidth(TEXT_LABEL_WIDTH)
-  firstText:SetJustifyH(useLeft and "RIGHT" or "LEFT")
-  secondText:SetJustifyH(useLeft and "RIGHT" or "LEFT")
   firstText:ClearAllPoints()
   secondText:ClearAllPoints()
   if isVertical then
     local edgeArc
     local edgePoint
-    local textAnchor
     local xOffset
     if useLeft then
       edgeArc = firstCenterX < secondCenterX and firstArc or secondArc
       edgePoint = "LEFT"
-      textAnchor = "RIGHT"
       xOffset = -BAR_TEXT_GAP
     else
       edgeArc = firstCenterX > secondCenterX and firstArc or secondArc
       edgePoint = "RIGHT"
-      textAnchor = "LEFT"
       xOffset = BAR_TEXT_GAP
     end
-    firstText:SetPoint(textAnchor, edgeArc, edgePoint,
-      xOffset + offsetX + firstOffsetX, stackOffset + offsetY + firstOffsetY)
-    secondText:SetPoint(textAnchor, edgeArc, edgePoint,
-      xOffset + offsetX + secondOffsetX, -stackOffset + offsetY + secondOffsetY)
+    firstText:SetPoint(firstAnchor, edgeArc, edgePoint,
+      xOffset + firstX, stackOffset + offsetY + firstOffsetY)
+    secondText:SetPoint(secondAnchor, edgeArc, edgePoint,
+      xOffset + secondX, -stackOffset + offsetY + secondOffsetY)
+    local edgeX = edgeArc.x + (useLeft and -1 or 1) * edgeArc:GetWidth() / 2 + xOffset
+    firstText.edgeX, secondText.edgeX = edgeX + firstX, edgeX + secondX
   else
-    firstText:SetPoint(anchor, firstArc, "CENTER",
-      desiredAnchorX - firstCenterX + offsetX + firstOffsetX, stackOffset + offsetY + firstOffsetY)
-    secondText:SetPoint(anchor, secondArc, "CENTER",
-      desiredAnchorX - secondCenterX + offsetX + secondOffsetX, -stackOffset + offsetY + secondOffsetY)
+    firstText:SetPoint(firstAnchor, firstArc, "CENTER",
+      desiredAnchorX - firstCenterX + firstX, stackOffset + offsetY + firstOffsetY)
+    secondText:SetPoint(secondAnchor, secondArc, "CENTER",
+      desiredAnchorX - secondCenterX + secondX, -stackOffset + offsetY + secondOffsetY)
+    firstText.edgeX = firstArc.x + desiredAnchorX - firstCenterX + firstX
+    secondText.edgeX = secondArc.x + desiredAnchorX - secondCenterX + secondX
   end
+  -- Lage relativ zur Gruppenmitte fuer die Positionsrahmen merken. Textmasse sind bei
+  -- geschuetzten Werten nicht auslesbar, deshalb zaehlt nur die Zeilenzahl.
+  firstText.centerY = stackOffset + offsetY + firstOffsetY
+  secondText.centerY = -stackOffset + offsetY + secondOffsetY
+  firstText.lineCount, secondText.lineCount = LineCount(firstMode), LineCount(secondMode)
 end
 
 local function LoadPortraitRing(ring)
@@ -1151,7 +1225,9 @@ local function PlacePortrait(holder, side, size, xBase)
   holder:ClearAllPoints()
   holder:SetPoint("CENTER", holder:GetParent(), "CENTER", x, y)
   holder.level:ClearAllPoints()
-  holder.level:SetPoint("TOP", holder, "BOTTOM", 0, -(MENU_BUTTON_SIZE - 4))
+  -- Ziel des Ziels und Fokus haben keinen Menueknopf; die Stufe rueckt dort ans Portrait.
+  local hasMenuButton = prefix ~= "Tot" and prefix ~= "Focus"
+  holder.level:SetPoint("TOP", holder, "BOTTOM", 0, hasMenuButton and -(MENU_BUTTON_SIZE - 4) or 0)
   holder.level:SetJustifyH("CENTER")
 end
 
@@ -1205,6 +1281,7 @@ local function CreateUnitClick(unit)
   local portrait = unit == "player" and portraits.player
     or unit == "pet" and portraits.pet
     or unit == "target" and portraits.target
+    or unit == "focus" and portraits.focus
     or portraits.tot
   button:SetSize(portrait:GetWidth(), portrait:GetHeight())
   button:SetFrameStrata("MEDIUM")
@@ -1495,34 +1572,33 @@ function module:UpdateTarget()
   end
 end
 
--- Ziel des Ziels: Mini-Arcs + Mini-Portrait. Auch anzeigen, wenn es Spieler,
--- Begleiter oder aktuelles Ziel ist; das ist bei NPC-Angriffen oft der Fall.
-function module:UpdateTargetTarget()
+-- Mini-Arcs + Mini-Portrait fuer Ziel des Ziels und Fokus. showKey ist der
+-- DB-Schalter der Anzeige; die Schalter fuer Portrait und Stufe leiten sich davon ab.
+local function UpdateMiniUnit(unit, name, showKey)
   if previewMode or not frame or not frame:IsShown() then
     return
   end
-  local group = groups.tot
+  local group, holder = groups[name], portraits[name]
   local db = GetDB()
-  local show = db.showTargetTarget and UnitExistsForDisplay("targettarget", InCombatLockdown())
+  local show = db[showKey] and UnitExistsForDisplay(unit, InCombatLockdown())
   if not show then
-    group:SetAlpha(editMode and db.showTargetTarget and 0.55 or 0)
-    portraits.tot:SetAlpha(0)
+    group:SetAlpha(editMode and db[showKey] and 0.55 or 0)
+    holder:SetAlpha(0)
     return
   end
-  group:SetAlpha(UnitDisplayAlpha("targettarget"))
-  FillTargetSafe(group, "targettarget")
-  local holder = portraits.tot
-  local holderShow = db.showTargetTargetPortrait
+  group:SetAlpha(UnitDisplayAlpha(unit))
+  FillTargetSafe(group, unit)
+  local holderShow = db[showKey .. "Portrait"]
   holder:Show()
   holder.level:Show()
   holder:SetAlpha(holderShow and 1 or 0)
-  holder.level:SetAlpha(holderShow and db.showTargetTargetLevel and 1 or 0)
+  holder.level:SetAlpha(holderShow and db[showKey .. "Level"] and 1 or 0)
   if not holderShow then
     return
   end
-  SetPortraitTexture(holder.portrait, "targettarget")
-  ApplyPortraitClassification(holder, "targettarget")
-  local level = UnitLevel("targettarget")
+  SetPortraitTexture(holder.portrait, unit)
+  ApplyPortraitClassification(holder, unit)
+  local level = UnitLevel(unit)
   if level and level > 0 then
     local difficulty = GetCreatureDifficultyColor(level)
     holder.level:SetText(tostring(level))
@@ -1531,6 +1607,17 @@ function module:UpdateTargetTarget()
     holder.level:SetText("??")
     holder.level:SetTextColor(1, 0.2, 0.2)
   end
+end
+
+---Aktualisiert das Ziel des Ziels. Auch anzeigen, wenn es Spieler, Begleiter oder
+---aktuelles Ziel ist; das ist bei NPC-Angriffen oft der Fall.
+function module:UpdateTargetTarget()
+  UpdateMiniUnit("targettarget", "tot", "showTargetTarget")
+end
+
+---Aktualisiert die Anzeige des Fokus-Ziels.
+function module:UpdateFocus()
+  UpdateMiniUnit("focus", "focus", "showFocus")
 end
 
 function module:UpdatePet()
@@ -1618,6 +1705,147 @@ local function FinishDrag(entry, applySettings)
   return true
 end
 
+-- Erweitert eine Box um ein Rechteck; alle Angaben relativ zur Gruppenmitte in HUD-Skalierung.
+local function ExtendBox(box, left, right, bottom, top)
+  box.left = math.min(box.left or left, left)
+  box.right = math.max(box.right or right, right)
+  box.bottom = math.min(box.bottom or bottom, bottom)
+  box.top = math.max(box.top or top, top)
+end
+
+local function AddValueBox(box, text)
+  if not text.edgeX then
+    return
+  end
+  local halfHeight = TEXT_STACK_LINE_HEIGHT * math.max(1, text.lineCount) / 2
+  local otherX = text.edgeX + (text.growLeft and -OUTLINE_VALUE_WIDTH or OUTLINE_VALUE_WIDTH)
+  ExtendBox(box, math.min(text.edgeX, otherX), math.max(text.edgeX, otherX),
+    text.centerY - halfHeight, text.centerY + halfHeight)
+end
+
+-- Mitte des Portraits relativ zur Gruppe.
+local function PortraitPosition(layout)
+  local db = GetDB()
+  local x, y = PortraitOffset(layout.holder, layout.side, layout.size, layout.xBase)
+  return x + (db[layout.portraitXKey] or 0), y + (db[layout.portraitYKey] or 0)
+end
+
+-- Portrait einschliesslich Stufe und Menueknopf.
+local function AddPortraitBox(box, unit)
+  local layout = portraitLayouts[unit]
+  if not layout then
+    return
+  end
+  local x, y = PortraitPosition(layout)
+  local half = layout.holder:GetHeight() / 2
+  local hasMenuButton = unit ~= "targettarget" and unit ~= "focus"
+  local below = hasMenuButton and MENU_BUTTON_SIZE or 0
+  if GetDB()[layout.showPortraitKey:gsub("Portrait$", "Level")] then
+    below = (hasMenuButton and MENU_BUTTON_SIZE - 4 or 0) + 14
+  end
+  ExtendBox(box, x - half, x + half, y - half - below, y + half)
+end
+
+-- Bedrohung: Lage und Groesse wie in PlaceTargetThreat und OnLogin.
+local function AddThreatBox(box)
+  local layout = portraitLayouts.target
+  if not layout then
+    return
+  end
+  local db = GetDB()
+  local x, y = PortraitPosition(layout)
+  x = x + (db.targetThreatOffsetX or 0)
+  local top = y - layout.holder:GetHeight() / 2 - 26 + (db.targetThreatOffsetY or 0)
+  ExtendBox(box, x - 28, x + 28, top - 14, top)
+end
+
+local function AddArcBox(box, arc)
+  if not arc.side then
+    return
+  end
+  local width, height = arc:GetWidth(), arc:GetHeight()
+  if GetDB().fillMode ~= "radial" then
+    ExtendBox(box, arc.x - width / 2, arc.x + width / 2, -height / 2, height / 2)
+    return
+  end
+  -- Nur der sichtbare Bogen: von den Bogenenden bis zum Scheitel, plus halbe Strichbreite.
+  local stroke = 7 / TEXTURE_SIZE * width
+  local endX, endY = EndPoint(arc.side, arc.ring, ARC_END, width)
+  local sign = arc.side == "left" and -1 or 1
+  local innerX = arc.x + endX - sign * stroke
+  local outerX = arc.x + sign * (RING_RADIUS[arc.ring] * width + stroke)
+  ExtendBox(box, math.min(innerX, outerX), math.max(innerX, outerX), -endY - stroke, endY + stroke)
+end
+
+-- Legt den goldenen Rahmen um das Element eines Ziehgriffs. Der Gruppenrahmen umfasst
+-- alles, was mit der Gruppe wandert, ausser den Auren.
+local function PlaceOutline(entry)
+  local group, box = entry.group, {}
+  if entry.isValues then
+    AddValueBox(box, entry.valueType == "power" and group.powerText or group.healthText)
+  elseif entry.isThreat then
+    AddThreatBox(box)
+  elseif entry.isPortrait then
+    AddPortraitBox(box, entry.unit)
+  else
+    AddArcBox(box, group.health)
+    AddArcBox(box, group.power)
+    for _, text in ipairs({ group.healthText, group.powerText }) do
+      if (text.lineCount or 0) > 0 then
+        AddValueBox(box, text)
+      end
+    end
+    for unit, layout in pairs(portraitLayouts) do
+      if layout.holder:GetParent() == group and GetDB()[layout.showPortraitKey] then
+        AddPortraitBox(box, unit)
+      end
+    end
+    if group == groups.target then
+      AddThreatBox(box)
+    end
+  end
+  local outline = entry.outline
+  outline:SetShown(box.left ~= nil)
+  if not box.left then
+    return
+  end
+  -- Der Griff ist unskaliert; mit der HUD-Skalierung gelten die Boxmasse unveraendert.
+  local scale = GetDB().scale
+  outline:SetScale(scale)
+  outline:ClearAllPoints()
+  outline:SetPoint("BOTTOMLEFT", group, "CENTER", box.left - OUTLINE_PADDING, box.bottom - OUTLINE_PADDING)
+  outline:SetPoint("TOPRIGHT", group, "CENTER", box.right + OUTLINE_PADDING, box.top + OUTLINE_PADDING)
+  -- Linienstaerke unabhaengig von der HUD-Skalierung.
+  for index, line in ipairs(outline.lines) do
+    if index <= 2 then
+      line:SetHeight(1 / scale)
+    else
+      line:SetWidth(1 / scale)
+    end
+  end
+end
+
+local function CreateOutline(handle)
+  local outline = CreateFrame("Frame", nil, handle)
+  outline:EnableMouse(false)
+  outline.lines = {}
+  -- Reihenfolge: oben, unten, links, rechts.
+  for index, points in ipairs({
+    { "TOPLEFT", "TOPRIGHT" },
+    { "BOTTOMLEFT", "BOTTOMRIGHT" },
+    { "TOPLEFT", "BOTTOMLEFT" },
+    { "TOPRIGHT", "BOTTOMRIGHT" },
+  }) do
+    local line = outline:CreateTexture(nil, "ARTWORK")
+    line:SetTexture("Interface\\Buttons\\WHITE8X8")
+    line:SetVertexColor(1, 0.82, 0.2, 1)
+    line:SetPoint(points[1])
+    line:SetPoint(points[2])
+    outline.lines[index] = line
+  end
+  return outline
+end
+
 local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, isPortrait, unit, valueType, isThreat)
   local entry = {
     group = group,
@@ -1630,9 +1858,6 @@ local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, 
     unit = unit,
     isThreat = isThreat,
   }
-  if unit == "targettarget" then
-    entry.unit = "tot"
-  end
   local handle = CreateFrame("Button", nil, UIParent)
   local handleWidth = math.max(44, math.min(140, #label * 5 + 12))
   handle:SetSize(handleWidth, 18)
@@ -1649,16 +1874,44 @@ local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, 
   text:SetText(label)
   text:SetShadowOffset(1, -1)
   text:SetShadowColor(0, 0, 0, 0.9)
-  local function SetHandleVisual(backgroundAlpha, textAlpha)
-    handleBackground:SetVertexColor(0.05, 0.05, 0.05, backgroundAlpha)
-    text:SetTextColor(1, 0.82, 0.2, textAlpha)
+  local isGroup = not (isValues or isPortrait or isThreat)
+  local boldText
+  if isGroup then
+    -- Gruppengriffe fett hervorheben. Der Client kennt keinen Fettdruck:
+    -- Kontur plus zweite, um 1 px versetzte Kopie.
+    local fontPath, fontSize = GameFontNormalSmall:GetFont()
+    text:SetFont(fontPath, fontSize, "OUTLINE")
+    boldText = handle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    boldText:SetPoint("CENTER", text, "CENTER", 1, 0)
+    boldText:SetFont(fontPath, fontSize, "")
+    boldText:SetText(label)
+    boldText:SetShadowOffset(0, 0)
   end
-  SetHandleVisual(0.04, 0.9)
+  entry.outline = CreateOutline(handle)
+  -- Gruppenrahmen sind immer sichtbar, die Rahmen der Einzelelemente nur bei
+  -- Mauskontakt und beim Ziehen; sonst wuerde das HUD unuebersichtlich.
+  local function SetHandleVisual(active)
+    handleBackground:SetVertexColor(0.05, 0.05, 0.05, active and 0.32 or 0.04)
+    text:SetTextColor(1, 0.82, 0.2, active and 1 or 0.9)
+    if boldText then
+      boldText:SetTextColor(1, 0.82, 0.2, active and 1 or 0.9)
+    end
+    entry.outline:SetAlpha(active and 1 or isGroup and 0.5 or 0)
+  end
+  SetHandleVisual(false)
+  -- Mauskontakt selbst merken: IsMouseOver liefert bei Griffen, die an geschuetzten
+  -- Werte-Texten haengen, einen geschuetzten Wert, der nicht ausgewertet werden darf.
+  local hovered = false
   handle:SetScript("OnEnter", function()
-    SetHandleVisual(0.32, 1)
+    hovered = true
+    SetHandleVisual(true)
   end)
   handle:SetScript("OnLeave", function()
-    SetHandleVisual(0.04, 0.9)
+    hovered = false
+    -- Beim schnellen Ziehen kann die Maus den Griff kurz verlassen.
+    if not entry.drag then
+      SetHandleVisual(false)
+    end
   end)
   entry.handle = handle
   handle:SetScript("OnMouseDown", function(_, mouseButton)
@@ -1681,6 +1934,7 @@ local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, 
   handle:SetScript("OnMouseUp", function(_, mouseButton)
     if mouseButton == "LeftButton" then
       FinishDrag(entry, true)
+      SetHandleVisual(hovered)
     end
   end)
   handle:Hide()
@@ -1692,15 +1946,23 @@ PlaceDragHandles = function()
   if mode == "linear" then mode = "vertical" end
   for _, entry in ipairs(dragEntries) do
     local group = entry.group
+    PlaceOutline(entry)
     if entry.isValues then
       entry.handle:ClearAllPoints()
       local text = entry.valueType == "power" and group.powerText or group.healthText
-      entry.handle:SetPoint("CENTER", text, "CENTER", 0, 0)
+      if text.edgeX then
+        -- Mitte des goldenen Rahmens, unabhaengig von der Ausrichtung des Textes.
+        local scale = group:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        local halfWidth = (text.growLeft and -OUTLINE_VALUE_WIDTH or OUTLINE_VALUE_WIDTH) / 2
+        entry.handle:SetPoint("CENTER", group, "CENTER", (text.edgeX + halfWidth) * scale, text.centerY * scale)
+      else
+        entry.handle:SetPoint("CENTER", text, "CENTER", 0, 0)
+      end
     elseif entry.isThreat then
       entry.handle:ClearAllPoints()
       entry.handle:SetPoint("CENTER", portraits.target.threat, "CENTER", 0, 0)
     elseif entry.isPortrait then
-      local holder = portraits[entry.unit]
+      local holder = portraits[entry.unit == "targettarget" and "tot" or entry.unit]
       if holder then
         entry.handle:ClearAllPoints()
         entry.handle:SetPoint("CENTER", holder, "CENTER", 0, 0)
@@ -1790,6 +2052,7 @@ function module:Update()
   self:UpdatePlayer()
   self:UpdateTarget()
   self:UpdateTargetTarget()
+  self:UpdateFocus()
   self:UpdatePet()
   UpdateAuras()
 end
@@ -1804,9 +2067,9 @@ end
 
 -- Alle Zahlen neu positionieren (Pet-Scale verschiebt die innen-Texte).
 function module:PlaceTexts()
-  for _, name in ipairs({ "player", "target", "tot" }) do
+  for _, name in ipairs({ "player", "target", "tot", "focus" }) do
     local group = groups[name]
-    local preferLeft = name == "target" or name == "tot"
+    local preferLeft = name ~= "player"
     local db = GetDB()
     PlaceTextPair(group.healthText, group.health, group.powerText, group.power, preferLeft,
       db[name .. "ValuesOffsetX"], db[name .. "ValuesOffsetY"],
@@ -1892,13 +2155,14 @@ function module:ApplySettings()
   frame:SetScale(db.scale)
   frame:ClearAllPoints()
   frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-  -- Die vier Arc-Gruppen bekommen ihre individuelle Verschiebung; alle inneren
+  -- Die Arc-Gruppen bekommen ihre individuelle Verschiebung; alle inneren
   -- Elemente (Arcs, Zahlen, Portraits) haengen an den Gruppen und folgen automatisch.
   local groupOffsets = {
     { group = groups.player, x = db.playerOffsetX, y = db.playerOffsetY },
     { group = groups.pet, x = db.petOffsetX, y = db.petOffsetY },
     { group = groups.target, x = db.targetOffsetX, y = db.targetOffsetY },
     { group = groups.tot, x = db.totOffsetX, y = db.totOffsetY },
+    { group = groups.focus, x = db.focusOffsetX, y = db.focusOffsetY },
   }
   for _, entry in ipairs(groupOffsets) do
     entry.group:ClearAllPoints()
@@ -1942,15 +2206,17 @@ function module:ApplySettings()
   PlaceArc(groups.pet.power, petSide, "outer", petX, petSize)
   module.ApplyBarFill(groups.pet.health.bar, petSide)
   module.ApplyBarFill(groups.pet.power.bar, petSide)
-  -- Ziel des Ziels: Mini-Seite aussen neben den Ziel-Arcs.
+  -- Ziel des Ziels und Fokus: Mini-Seiten aussen neben den Ziel-Arcs.
   local totSide = groups.target.health.side
   local sign = totSide == "left" and -1 or 1
   local totSize = size * TOT_SCALE
   local totX = sign * (RING_RADIUS.outer * size + RING_RADIUS.outer * totSize + TOT_MARGIN)
-  PlaceArc(groups.tot.health, totSide, "inner", totX, totSize)
-  PlaceArc(groups.tot.power, totSide, "outer", totX, totSize)
-  module.ApplyBarFill(groups.tot.health.bar, totSide)
-  module.ApplyBarFill(groups.tot.power.bar, totSide)
+  for _, group in ipairs({ groups.tot, groups.focus }) do
+    PlaceArc(group.health, totSide, "inner", totX, totSize)
+    PlaceArc(group.power, totSide, "outer", totX, totSize)
+    module.ApplyBarFill(group.health.bar, totSide)
+    module.ApplyBarFill(group.power.bar, totSide)
+  end
   -- Portraits.
   portraitLayouts = {
     player = { holder = portraits.player, side = groups.player.health.side, size = size,
@@ -1969,11 +2235,16 @@ function module:ApplySettings()
       xBase = totX, groupXKey = "totOffsetX", groupYKey = "totOffsetY",
       portraitXKey = "totPortraitOffsetX", portraitYKey = "totPortraitOffsetY",
       showPortraitKey = "showTargetTargetPortrait" },
+    focus = { holder = portraits.focus, side = totSide, size = totSize,
+      xBase = totX, groupXKey = "focusOffsetX", groupYKey = "focusOffsetY",
+      portraitXKey = "focusPortraitOffsetX", portraitYKey = "focusPortraitOffsetY",
+      showPortraitKey = "showFocusPortrait" },
   }
   PlacePortrait(portraits.player, groups.player.health.side, size, 0)
   PlacePortrait(portraits.pet, petSide, petSize, petX)
   PlacePortrait(portraits.target, groups.target.health.side, size, 0)
   PlacePortrait(portraits.tot, totSide, totSize, totX)
+  PlacePortrait(portraits.focus, totSide, totSize, totX)
   PlaceTargetThreat()
   -- Sichere Klickbuttons duerfen im Kampf-Lockdown weder erzeugt noch
   -- umregistriert/verschoben werden. Die komplette Secure-Aktualisierung wird
@@ -1985,6 +2256,7 @@ function module:ApplySettings()
     CreateUnitClick("pet")
     CreateUnitClick("target")
     CreateUnitClick("targettarget")
+    CreateUnitClick("focus")
     CreateMenuButton("player")
     CreateMenuButton("pet")
     CreateMenuButton("target")
@@ -2012,6 +2284,7 @@ function module:ApplySettings()
     ConfigurePortrait("target", db.showTarget and db.showTargetPortrait)
     ConfigureMenu("target", db.showTarget)
     ConfigurePortrait("targettarget", db.showTargetTarget and db.showTargetTargetPortrait)
+    ConfigurePortrait("focus", db.showFocus and db.showFocusPortrait)
   end
   self:BuildCurves()
   self:PlaceTexts()
@@ -2026,6 +2299,9 @@ function module:SetScale(value)
   GetDB().scale = value
   if frame then
     frame:SetScale(value)
+    if editMode then
+      PlaceDragHandles()
+    end
   end
 end
 
@@ -2066,9 +2342,21 @@ function module:Preview()
     if group.power.bar.svgTexture then
       group.power.svgBar:SetRadialProgressBarPercent(power / 100)
     end
-    group.healthText:SetText(health .. "%")
+    -- Texte wie bei echten Einheiten im eingestellten Format, mit angenommenen Hoechstwerten:
+    -- Mana deutlich groesser als Wut, Energie usw., die bis 100 reichen.
+    local maxHealth = 5000
+    local maxPower = (powerToken == "MANA" or not POWER_COLORS[powerToken]) and 3000 or 100
+    WriteText(group.healthText, db["text" .. group.prefix .. "Health"], function()
+      return maxHealth * health / 100
+    end, function()
+      return health
+    end)
+    WriteText(group.powerText, db["text" .. group.prefix .. "Power"], function()
+      return maxPower * power / 100
+    end, function()
+      return power
+    end)
     group.healthText:SetTextColor(color.r, color.g, color.b)
-    group.powerText:SetText(power)
     group.powerText:SetTextColor(powerColor[1], powerColor[2], powerColor[3])
   end
   -- Ohne passende Einheit dient das Spielerbild als Platzhalter.
@@ -2102,6 +2390,12 @@ function module:Preview()
   else
     groups.tot:SetAlpha(0)
   end
+  if db.showFocus then
+    Set(groups.focus, 65, 80, 50)
+    SetPortrait(portraits.focus, "focus", db.showFocusPortrait, db.showFocusLevel)
+  else
+    groups.focus:SetAlpha(0)
+  end
   petShown = db.showPet
   groups.pet:SetShown(db.showPet)
   if db.showPet then
@@ -2124,6 +2418,7 @@ module.OnLogin = function()
   groups.pet = CreateSide(frame, "Pet")
   groups.pet:Hide()
   groups.tot = CreateSide(frame, "Tot")
+  groups.focus = CreateSide(frame, "Focus")
   portraits.player = CreatePortrait(groups.player, "Player", 40)
   portraits.player.combatPulse = portraits.player.ring:CreateAnimationGroup()
   portraits.player.combatPulse:SetLooping("BOUNCE")
@@ -2140,6 +2435,7 @@ module.OnLogin = function()
   portraits.target.threat:SetShadowColor(0, 0, 0, 1)
   portraits.target.threat:Hide()
   portraits.tot = CreatePortrait(groups.tot, "Tot", 30)
+  portraits.focus = CreatePortrait(groups.focus, "Focus", 30)
   CreateAuraContainer(portraits.player, "player", "HARMFUL", "debuffs", 0)
   CreateAuraContainer(portraits.target, "target", "HELPFUL", "buffs", AURA_ICON_SIZE + AURA_ICON_GAP)
   CreateAuraContainer(portraits.target, "target", "HARMFUL", "debuffs", 0)
@@ -2165,6 +2461,11 @@ module.OnLogin = function()
   CreateDragHandle(L("drag_tot_power_values"), groups.tot, "totPowerValuesOffsetX", "totPowerValuesOffsetY", "showTargetTarget", true, false, nil, "power")
   CreateDragHandle(L("drag_tot_portrait"), groups.tot, "totPortraitOffsetX", "totPortraitOffsetY",
     "showTargetTarget", false, true, "targettarget")
+  CreateDragHandle(L("drag_focus"), groups.focus, "focusOffsetX", "focusOffsetY", "showFocus")
+  CreateDragHandle(L("drag_focus_health_values"), groups.focus, "focusHealthValuesOffsetX", "focusHealthValuesOffsetY", "showFocus", true, false, nil, "health")
+  CreateDragHandle(L("drag_focus_power_values"), groups.focus, "focusPowerValuesOffsetX", "focusPowerValuesOffsetY", "showFocus", true, false, nil, "power")
+  CreateDragHandle(L("drag_focus_portrait"), groups.focus, "focusPortraitOffsetX", "focusPortraitOffsetY",
+    "showFocus", false, true, "focus")
   module:BuildCurves()
 
   local unitEvents = {
@@ -2199,6 +2500,25 @@ module.OnLogin = function()
   end
   petEvents:SetScript("OnEvent", function()
     module:UpdatePet()
+  end)
+  -- Eigener Rahmen wie beim Begleiter: Fokus-Ereignisse aktualisieren nur den Fokus.
+  local focusEvents = CreateFrame("Frame", nil, frame)
+  focusEvents:RegisterEvent("PLAYER_FOCUS_CHANGED")
+  focusEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+  focusEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+  for _, event in ipairs({
+    "UNIT_LEVEL",
+    "UNIT_PORTRAIT_UPDATE",
+    "UNIT_FACTION",
+    "UNIT_CLASSIFICATION_CHANGED",
+  }) do
+    focusEvents:RegisterUnitEvent(event, "focus")
+  end
+  for _, event in ipairs(unitEvents) do
+    focusEvents:RegisterUnitEvent(event, "focus")
+  end
+  focusEvents:SetScript("OnEvent", function()
+    module:UpdateFocus()
   end)
   for _, event in ipairs({
     "PLAYER_ENTERING_WORLD",
