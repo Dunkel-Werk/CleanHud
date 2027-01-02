@@ -8,3 +8,6 @@
     - Nicht mehr dabei: Portraitbild, Ring, Stufe, Debuff-Sichtbarkeit, Bedrohungsanzeige
   - Alle anderen Ereignisse unverändert lassen (Zielwechsel, Fokuswechsel, Kampfbeginn und -ende, Login, Tod, Wiederbelebung)
   - Testen: Ziel des Ziels wechselt, Stufenaufstieg, Gestaltwandel, Tod/Wiederbelebung, Fokuswechsel
+- Dünne Rahmen für weitere Standard-Fenster
+- Standard-Fenster via Drag and Drop verschiebbar machen
+- Rechteckige Minimap
