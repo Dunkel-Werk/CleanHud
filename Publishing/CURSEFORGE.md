@@ -1,17 +1,10 @@
 # CleanHud
 
+*Deutsche Beschreibung: weiter unten, nach dem Changelog.*
+
 CleanHud puts the health and resource displays for your player, pet, target, target of target, and focus target close to the center of the action. Choose a visual style to suit your setup: slim vertical bars, split spheres, or curved radial arcs. Each style comes with its own default layout and remembers your size and positions, so you can switch the look without having to reposition every unit from scratch.
 
 The examples show the same HUD arrangement in all three styles. Portraits and levels identify each unit, while health and resource values sit beside their matching displays. Choose the compact bar layout, the rounded split sphere, or the arc layout to frame the center of your screen without relying on the default unit frames.
-
-## Contents
-
-*   [Features](#features)
-*   [Thin borders for the default interface](#thin-borders-for-the-default-interface)
-*   [The three display styles](#the-three-display-styles)
-*   [Commands](#commands)
-*   [Changelog](#changelog)
-*   [Deutsche Beschreibung](#cleanhud-deutsch)
 
 ## Features
 
@@ -217,14 +210,6 @@ Portraits, levels, and value labels can be moved independently of the main unit 
 CleanHud bringt die Lebens- und Ressourcenanzeigen für Spieler, Begleiter, Ziel, Ziel des Ziels und Fokus nah an das Kampfgeschehen. Wähle die passende Darstellung: schmale senkrechte Balken, geteilte Kugeln oder geschwungene Bögen. Jede Form bringt ein eigenes Standardlayout mit und merkt sich Größe und Positionen; beim Wechsel der Form musst du die Einheiten also nicht von Grund auf neu positionieren.
 
 Die Beispiele zeigen dieselbe HUD-Anordnung in allen drei Formen. Portraits und Stufen machen die Einheiten erkennbar, Lebens- und Ressourcenwerte stehen jeweils neben ihrer Anzeige. Wähle die kompakte Balkenansicht, die runde geteilte Kugel oder die Bogenansicht, die den Bildschirmmittelpunkt einrahmt und unabhängig von den Standard-Einheitenfenstern funktioniert.
-
-## Inhalt
-
-*   [Funktionen](#funktionen)
-*   [Schmale Rahmen für die Standardoberfläche](#schmale-rahmen-für-die-standardoberfläche)
-*   [Die drei Darstellungsformen](#die-drei-darstellungsformen)
-*   [Befehle](#befehle)
-*   [Changelog (Englisch)](#changelog)
 
 ## Funktionen
 

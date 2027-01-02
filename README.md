@@ -73,7 +73,8 @@ Die Einstellungen öffnen sich auch über die Minimap-Schaltfläche.
 ## Grafiken bearbeiten
 
 - HUD-Elemente sind SVG-Dateien, Logos und Minimap-Hintergrund PNG-Dateien. PNG braucht Zweierpotenz-Maße und im Pfad die Endung `.png`.
-- Vom Addon nicht genutzte PNG-Dateien (z. B. das CurseForge-Projektbild) liegen im Projektordner statt in `media/`; `Create-Zip.bat` lässt sie aus.
+- Vom Addon nicht genutzte Bilder (z. B. Projektbild, Screenshots) liegen mit den Beschreibungen für CurseForge und Nexus Mods in `Publishing/` statt in `media/`.
+- `Create-Zip.bat` startet `Create-Zip.ps1` und packt nur die dort in `$includePatterns` aufgeführten Dateien. Neue Ordner oder Dateitypen dort ergänzen, sonst fehlen sie im ZIP.
 - Rahmen (`*_rim*.svg`) und Skalenmarkierungen (`*_marks*.svg`) sind weiß und werden per Lua eingefärbt; sie liegen getrennt, weil ihre Standardfarben verschieden sind.
 - Rahmen, Markierungen, Glanz und Lorbeerkranz nutzen `VectorGraphics` (Bildschirmauflösung), ersatzweise normale SVG-Texturen. `VectorGraphics` kann nicht radial füllen; der Rahmen verdeckt deshalb die gröberen Kanten der Füllung.
 - Der SVG-Parser des Clients unterstützt nur einen Teil von SVG 1.1:
