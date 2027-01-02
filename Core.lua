@@ -103,7 +103,7 @@ end
 -- nach PLAYER_LOGIN die eigentliche HUD-Arbeit starten.
 local eventFrame = CreateFrame("Frame")
 
-local function OnEvent(self, event, ...)
+local function OnEvent(_, event, ...)
   if event == "ADDON_LOADED" and ... == addonName then
     InitializeSavedVariables()
     for _, module in ipairs(CleanHud.Modules) do

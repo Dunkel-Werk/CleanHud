@@ -71,13 +71,13 @@ end
 
 ---Blendet die Rahmen je nach Option aus oder stellt sie wieder her.
 function module.Apply()
-  local cluster = _G.MinimapCluster
+  local cluster = MinimapCluster
   if not CleanHudDB or not cluster then
     return
   end
   ApplyBackground(cluster.ZoneTextButton)
-  ApplyBackground(_G.AddonCompartmentFrame)
-  ApplyIconMask(_G.GameTimeFrame, CALENDAR_INSETS)
+  ApplyBackground(AddonCompartmentFrame)
+  ApplyIconMask(GameTimeFrame, CALENDAR_INSETS)
   local tracking = cluster.Tracking
   if tracking then
     if tracking.Background then

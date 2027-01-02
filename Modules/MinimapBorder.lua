@@ -14,7 +14,7 @@ local EVENT_BUTTON_DIAMETER = 32
 -- Andere Addons legen ihre Knoepfe teils erst nach dem Login an.
 local RESCAN_DELAY = 2
 
-local rimFrame = nil
+local rimFrame = nil ---@type Frame?
 local mapRim = nil
 local rimLoaded = false
 -- Ringe der Knoepfe, Schluessel ist der Knopf.
@@ -25,6 +25,9 @@ local function IsEnabled()
 end
 
 local function UpdateMapRimSize()
+  if not rimFrame then
+    return
+  end
   local size = Minimap:GetWidth() * MAP_RIM_SCALE
   rimFrame:SetSize(size, size)
 end
@@ -42,9 +45,9 @@ local function ApplyMapRim()
   -- Bei mitdrehender Minimap ist der Kreis der Underlay und die Compass-Textur nur
   -- der Nordzeiger; dieser bleibt dann sichtbar.
   local rotating = GetCVarBool("rotateMinimap")
-  _G.MinimapCompassTexture:SetAlpha(showRim and not rotating and 0 or 1)
-  if _G.MinimapCompassTextureUnderlay then
-    _G.MinimapCompassTextureUnderlay:SetAlpha(showRim and 0 or 1)
+  MinimapCompassTexture:SetAlpha(showRim and not rotating and 0 or 1)
+  if MinimapCompassTextureUnderlay then
+    MinimapCompassTextureUnderlay:SetAlpha(showRim and 0 or 1)
   end
 end
 
@@ -53,7 +56,7 @@ local function CreateMapRim()
   rimFrame:SetPoint("CENTER", Minimap, "CENTER")
   rimFrame:EnableMouse(false)
   -- Dieselbe Ebene wie der Blizzard-Rahmen, damit Minimap-Knoepfe darueber bleiben.
-  local backdrop = _G.MinimapBackdrop
+  local backdrop = MinimapBackdrop
   if backdrop then
     rimFrame:SetFrameLevel(backdrop:GetFrameLevel())
   end
@@ -126,7 +129,7 @@ local function ScanButtons()
     end)
     AddButtonRim(diel, border, diel.Background:GetWidth())
   end
-  local backdrop = _G.MinimapBackdrop
+  local backdrop = MinimapBackdrop
   local eventButton = backdrop and backdrop.ExternalEventURLButton
   if eventButton then
     AddButtonRim(eventButton, eventButton.Border, EVENT_BUTTON_DIAMETER)
@@ -139,7 +142,7 @@ function module.Apply()
     return
   end
   if IsEnabled() then
-    if not rimFrame and _G.MinimapCompassTexture then
+    if not rimFrame and MinimapCompassTexture then
       CreateMapRim()
     end
     ScanButtons()

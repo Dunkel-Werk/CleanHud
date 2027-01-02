@@ -139,6 +139,7 @@ local defaults = {
   frameColor = { r = 0.502, g = 0.490, b = 0.439 },
   showPlayerPortrait = true,
   showPlayerLevel = true,
+  showPlayerDebuffs = true,
   fadeAtRest = false,
   idleAlpha = 0.45,
   textPlayerHealth = "percent",
@@ -153,6 +154,7 @@ local defaults = {
   showTarget = true,
   showTargetPortrait = true,
   showTargetLevel = true,
+  showTargetDebuffs = true,
   showTargetTarget = true,
   showTargetTargetPortrait = true,
   showTargetTargetLevel = true,
@@ -161,6 +163,7 @@ local defaults = {
   showFocus = true,
   showFocusPortrait = true,
   showFocusLevel = true,
+  showFocusDebuffs = true,
   textFocusHealth = "none",
   textFocusPower = "none",
   -- Textausrichtung der Werte: "auto", "left" oder "right"; wird je Form gespeichert.
@@ -1072,17 +1075,19 @@ end
 
 -- Kleine Aura-Icons neben den Portraits. Ziel: hilfreiche und schaedliche
 -- Auren; Spieler: ausschliesslich schaedliche Auren.
-local function CreateAuraContainer(holder, unit, filter, key, y)
+-- parent: abweichender Elternrahmen, damit Auren bei ausgeblendetem Portrait sichtbar bleiben.
+local function CreateAuraContainer(holder, unit, filter, key, y, parent)
   if C_AddOns and C_AddOns.LoadAddOn then
     pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer")
   end
   if not CreateFrame or not AuraContainerSortMethod or not AuraContainerSortDirection then
     return nil
   end
-  local ok, container = pcall(CreateFrame, "AuraContainer", nil, holder, "CustomAuraContainerTemplate")
+  local ok, container = pcall(CreateFrame, "AuraContainer", nil, parent or holder, "CustomAuraContainerTemplate")
   if not ok or not container then
     return nil
   end
+  container:SetFrameLevel(holder:GetFrameLevel() + 1)
   container:SetSize(1, 1)
   if container.SetFlowLayoutAnchorPoint then
     container:SetFlowLayoutAnchorPoint("BOTTOMLEFT")
@@ -1168,19 +1173,56 @@ local function UpdateAuras()
   local targetBuffs = portraits.target and portraits.target.auras.buffs
   local targetDebuffs = portraits.target and portraits.target.auras.debuffs
   if playerDebuffs then
-    playerDebuffs:SetShown(db.enabled and db.showPlayerPortrait and UnitExists("player"))
+    playerDebuffs:SetShown(db.enabled and db.showPlayerDebuffs and UnitExists("player"))
   end
   local okTarget, hasTarget = pcall(UnitExists, "target")
-  local showTarget = db.enabled and db.showTarget and db.showTargetPortrait
+  local showTarget = db.enabled and db.showTarget
     and okTarget and not issecretvalue(hasTarget) and hasTarget
-  if targetBuffs then targetBuffs:SetAlpha(showTarget and 1 or 0) end
-  if targetDebuffs then targetDebuffs:SetAlpha(showTarget and 1 or 0) end
+  -- Buffs gehoeren zum Portrait, Debuffs bleiben auch ohne Portrait sichtbar.
+  if targetBuffs then targetBuffs:SetAlpha(showTarget and db.showTargetPortrait and 1 or 0) end
+  if targetDebuffs then targetDebuffs:SetAlpha(showTarget and db.showTargetDebuffs and 1 or 0) end
+  local focusDebuffs = portraits.focus and portraits.focus.auras.debuffs
+  if focusDebuffs then
+    local okFocus, hasFocus = pcall(UnitExists, "focus")
+    local showFocus = db.enabled and db.showFocus and db.showFocusDebuffs
+      and okFocus and not issecretvalue(hasFocus) and hasFocus
+    focusDebuffs:SetAlpha(showFocus and 1 or 0)
+  end
 end
 
 module.UpdateAuras = UpdateAuras
 
-local function RefreshTargetAuras()
+-- Debuffs ueber dem Portrait oder, wenn es ausgeblendet ist, ueber dem Menueknopf; dieser
+-- sitzt dann in der Portraitmitte (siehe PlaceMenuButton). Der Fokus hat keinen Menueknopf,
+-- seine Debuffs ruecken ohne Portrait an dessen Stelle.
+local function PlaceDebuffs(holder, portraitVisible, hasMenuButton)
+  local container = holder and holder.auras.debuffs
+  if not container then
+    return
+  end
+  container:ClearAllPoints()
+  if portraitVisible then
+    container:SetPoint("BOTTOM", holder, "TOP", 0, 0)
+  else
+    container:SetPoint("BOTTOM", holder, "CENTER", 0,
+      hasMenuButton and MENU_BUTTON_SIZE / 2 + 2 or -AURA_ICON_SIZE / 2)
+  end
+end
+
+-- Buffs des Ziels ueber der Debuff-Reihe; ohne Debuffs ruecken sie direkt ans Portrait.
+local function PlaceTargetBuffs()
   local holder = portraits.target
+  local container = holder and holder.auras.buffs
+  if not container then
+    return
+  end
+  container:ClearAllPoints()
+  container:SetPoint("BOTTOM", holder, "TOP", 0,
+    GetDB().showTargetDebuffs and AURA_ICON_SIZE + AURA_ICON_GAP or 0)
+end
+
+-- Liest die Auren nach einem Wechsel von Ziel oder Fokus neu ein.
+local function RefreshAuras(holder)
   if not holder then
     return
   end
@@ -1372,7 +1414,7 @@ local function Fill(group, unit)
   local healthColor = db.useHealthColor
     and UnitHealthPercent(unit, false, curves.customHealthColor)
     or UnitHealthPercent(unit, false, curves.healthColor)
-  ---@cast healthColor ColorMixin
+  ---@cast healthColor -number
   local healthR, healthG, healthB, healthA = healthColor:GetRGBA()
   SetStatusBarVertexColor(health, healthR, healthG, healthB, healthA)
   local prediction = group.health.prediction
@@ -2285,6 +2327,10 @@ function module:ApplySettings()
     ConfigureMenu("target", db.showTarget)
     ConfigurePortrait("targettarget", db.showTargetTarget and db.showTargetTargetPortrait)
     ConfigurePortrait("focus", db.showFocus and db.showFocusPortrait)
+    PlaceDebuffs(portraits.player, db.showPlayerPortrait, true)
+    PlaceDebuffs(portraits.target, db.showTargetPortrait, true)
+    PlaceDebuffs(portraits.focus, db.showFocusPortrait, false)
+    PlaceTargetBuffs()
   end
   self:BuildCurves()
   self:PlaceTexts()
@@ -2436,9 +2482,10 @@ module.OnLogin = function()
   portraits.target.threat:Hide()
   portraits.tot = CreatePortrait(groups.tot, "Tot", 30)
   portraits.focus = CreatePortrait(groups.focus, "Focus", 30)
-  CreateAuraContainer(portraits.player, "player", "HARMFUL", "debuffs", 0)
+  CreateAuraContainer(portraits.player, "player", "HARMFUL", "debuffs", 0, groups.player)
   CreateAuraContainer(portraits.target, "target", "HELPFUL", "buffs", AURA_ICON_SIZE + AURA_ICON_GAP)
-  CreateAuraContainer(portraits.target, "target", "HARMFUL", "debuffs", 0)
+  CreateAuraContainer(portraits.target, "target", "HARMFUL", "debuffs", 0, groups.target)
+  CreateAuraContainer(portraits.focus, "focus", "HARMFUL", "debuffs", 0, groups.focus)
   CreateDragHandle(L("drag_player"), groups.player, "playerOffsetX", "playerOffsetY")
   CreateDragHandle(L("drag_player_health_values"), groups.player, "playerHealthValuesOffsetX", "playerHealthValuesOffsetY", nil, true, false, nil, "health")
   CreateDragHandle(L("drag_player_power_values"), groups.player, "playerPowerValuesOffsetX", "playerPowerValuesOffsetY", nil, true, false, nil, "power")
@@ -2517,8 +2564,20 @@ module.OnLogin = function()
   for _, event in ipairs(unitEvents) do
     focusEvents:RegisterUnitEvent(event, "focus")
   end
-  focusEvents:SetScript("OnEvent", function()
+  focusEvents:SetScript("OnEvent", function(_, event)
     module:UpdateFocus()
+    if event ~= "PLAYER_FOCUS_CHANGED" then
+      return
+    end
+    UpdateAuras()
+    RefreshAuras(portraits.focus)
+    -- Wie beim Zielwechsel nachfassen, falls die Auren beim Ereignis noch nicht bereitstehen.
+    if C_Timer and C_Timer.After then
+      C_Timer.After(0.15, function()
+        UpdateAuras()
+        RefreshAuras(portraits.focus)
+      end)
+    end
   end)
   for _, event in ipairs({
     "PLAYER_ENTERING_WORLD",
@@ -2541,15 +2600,15 @@ module.OnLogin = function()
       UpdateAuras()
     elseif event == "PLAYER_TARGET_CHANGED" then
       module:Update()
-      RefreshTargetAuras()
+      RefreshAuras(portraits.target)
       if C_Timer and C_Timer.After then
         C_Timer.After(0, function()
           module:Update()
-          RefreshTargetAuras()
+          RefreshAuras(portraits.target)
         end)
         C_Timer.After(0.15, function()
           module:Update()
-          RefreshTargetAuras()
+          RefreshAuras(portraits.target)
         end)
       end
     elseif event == "PLAYER_REGEN_DISABLED" then

@@ -15,7 +15,7 @@ The examples show the same HUD arrangement in all three styles. Portraits and le
 *   Optional health and resource values shown as numbers, percentages, or both, with adjustable text alignment.
 *   Incoming direct heals shown behind the current health value.
 *   Optional portraits, levels, context menu buttons, and native aura displays. Rare and elite units get a colored ring with a laurel wreath.
-*   Focus target display with its own position; left-click the portrait to target your focus.
+*   Focus target display with debuffs and its own position; left-click the portrait to target your focus.
 *   Target threat percentage that can be positioned independently.
 *   Custom colors for health, resources, and the borders and scale marks of the displays. Using a custom health color disables the automatic red low-health coloring.
 *   Vector graphics for clean edges at different scales.
@@ -63,6 +63,24 @@ Portraits, levels, and value labels can be moved independently of the main unit 
 ***
 
 # Changelog
+
+## 1.4.1
+
+### Added
+
+*   Debuffs on the focus target, shown above its portrait with their remaining time.
+*   Options to turn the debuff displays of the player, target, and focus on or off separately, enabled by default.
+
+### Changed
+
+*   The settings window now closes with Escape.
+*   Reordered the tabs of the settings window.
+*   Internal code cleanup: resolved editor warnings.
+
+### Fixed
+
+*   Player and target debuffs were hidden together with their portrait. They now appear above the menu button (+) when the portrait is turned off.
+*   The Blizzard player, target, and focus frames and the player debuff display reappeared after combat or a loading screen, even if another addon had hidden them. CleanHud now only restores what it has hidden itself.
 
 ## 1.4.0
 
@@ -220,7 +238,7 @@ Die Beispiele zeigen dieselbe HUD-Anordnung in allen drei Formen. Portraits und 
 *   Werte optional als Zahlen, Prozent oder beides anzeigen, mit wählbarer Textausrichtung.
 *   Eingehende direkte Heilung erscheint hinter dem aktuellen Lebenswert.
 *   Optionale Portraits, Stufen, Kontextmenüknöpfe und native Aura-Anzeigen. Seltene und Elite-Gegner erhalten einen farbigen Ring mit Lorbeerkranz.
-*   Anzeige für das Fokus-Ziel, eigenständig positionierbar; ein Linksklick auf das Portrait wählt den Fokus als Ziel.
+*   Anzeige für das Fokus-Ziel mit Debuffs, eigenständig positionierbar; ein Linksklick auf das Portrait wählt den Fokus als Ziel.
 *   Bedrohung des Ziels in Prozent, unabhängig positionierbar.
 *   Eigene Farben für Leben, Ressourcen sowie Rahmen und Markierungen der Anzeigen. Eine eigene Lebensfarbe deaktiviert die automatische Rotfärbung bei niedrigem Lebensstand.
 *   Vektorgrafiken für saubere Kanten bei unterschiedlicher Skalierung.

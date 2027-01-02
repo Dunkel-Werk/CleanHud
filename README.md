@@ -1,4 +1,4 @@
-# CleanHud 1.4.0
+# CleanHud 1.4.1
 
 Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanzeigen für Spieler, Begleiter, Ziel, Ziel des Ziels und Fokus als Balken, geteilte Kugeln oder Bögen.
 
@@ -16,9 +16,9 @@ Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanz
 
 - Portrait und Stufe sind je Einheit abschaltbar. Seltene und Elite-Gegner erhalten einen eingefärbten Rahmen mit Lorbeerkranz.
 - Ein Klick auf das Portrait von Begleiter, Ziel des Ziels oder Fokus visiert die Einheit an.
-- Der Fokus (`/focus`, löschen mit `/clearfocus`) erscheint nur, solange er gesetzt ist; ohne Auren, Menüknopf und Bedrohung.
+- Der Fokus (`/focus`, löschen mit `/clearfocus`) erscheint nur, solange er gesetzt ist; mit Debuffs, aber ohne Buffs, Menüknopf und Bedrohung.
 - **+** unter dem Portrait von Spieler, Begleiter und Ziel öffnet das Kontextmenü, auch bei ausgeblendetem Portrait.
-- Auren: Buffs und Debuffs am Ziel, Debuffs am Spieler. Debuffs zeigen die Restzeit in Sekunden (`s`), ab 100 Sekunden in Minuten (`m`), sofern der Client `AuraButton:SetDurationText` unterstützt.
+- Auren: Buffs und Debuffs am Ziel, Debuffs an Spieler und Fokus. Die Debuffs sind je Einheit abschaltbar (Tab „Elemente“, Standard: an); die Debuffanzeige von Blizzard bleibt davon unberührt. Debuffs zeigen die Restzeit in Sekunden (`s`), ab 100 Sekunden in Minuten (`m`), sofern der Client `AuraButton:SetDurationText` unterstützt. Ist das Portrait von Spieler oder Ziel ausgeblendet, erscheinen dessen Debuffs über dem **+**; die Buffs am Ziel entfallen dann. Beim Fokus stehen sie dann an der Stelle des Portraits.
 - Bedrohung in Prozent am Ziel-Portrait, sobald ein angreifbares Ziel gewählt ist. Bei 100 % greift das Ziel den Spieler an; die Entfernung zum Ziel ist berücksichtigt. Gibt der Client den Wert nicht frei, bleibt die Anzeige ausgeblendet.
 
 ### Einstellungen
@@ -36,7 +36,7 @@ Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanz
 
 ### Blizzard-Oberfläche
 
-- Spieler-, Ziel- und Fokusfenster (Standard: sichtbar) sowie die Debuffanzeige des Spielers (Standard: ausgeblendet) sind getrennt ausblendbar, solange das HUD eingeschaltet ist.
+- Spieler-, Ziel- und Fokusfenster (Standard: sichtbar) sowie die Debuffanzeige des Spielers (Standard: ausgeblendet) sind getrennt ausblendbar, solange das HUD eingeschaltet ist. Wieder eingeblendet wird nur, was CleanHud selbst ausgeblendet hat.
 - Chat und Questtracker blenden nach fünf Sekunden ohne Mauskontakt aus (Standard: an, getrennt abschaltbar). Der Chat erscheint beim Schreiben sowie bei Flüster-, Gruppen- (auch Schlachtzug und Instanz) und Gildennachrichten (auch Offizierschat) wieder. Im Bearbeitungsmodus von Blizzard bleiben beide sichtbar.
 - Schmale Rahmen für Minimap und Minimap-Knöpfe (Standard: an, unabhängig vom HUD). Die Nordmarkierung bleibt nur bei mitdrehender Minimap. Addon-Knöpfe werden am üblichen Rahmen (`MiniMap-TrackingBorder`) erkannt, anders gestaltete bleiben unverändert. Lädt eine SVG nicht, bleibt der Originalrahmen.
 - Rahmen von Lupe, Zonenname, Kalender und Addon-Zähler über der Minimap ausblendbar (Standard: ausgeblendet, unabhängig vom HUD).
@@ -48,7 +48,7 @@ Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanz
 
 ## Befehle
 
-Die Einstellungen öffnen sich auch über die Minimap-Schaltfläche.
+Die Einstellungen öffnen sich auch über die Minimap-Schaltfläche und schließen sich mit Escape.
 
 - `/cleanhud options` – Einstellungen öffnen oder schließen
 - `/cleanhud toggle` – HUD ein- oder ausschalten; beim Ausschalten erscheinen ausgeblendete Blizzard-Fenster wieder, das Spielerfenster im Kampf erst nach Kampfende

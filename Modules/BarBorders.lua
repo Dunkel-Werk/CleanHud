@@ -160,7 +160,7 @@ ApplyBars = function()
       end
     end
   end
-  local bagsBar, microMenu = _G.BagsBar, _G.MicroMenu
+  local bagsBar, microMenu = BagsBar, MicroMenu
   if bagsBar then
     local alpha = bagsReady and 0 or 1
     SetRegionAlpha(bagsBar.BorderArt, alpha)
@@ -184,7 +184,7 @@ local function AddButtons()
       AddButton(button, true)
     end
   end
-  local microMenu = _G.MicroMenu
+  local microMenu = MicroMenu
   if microMenu then
     for _, child in ipairs({ microMenu:GetChildren() }) do
       if child.layoutIndex and child.Background and child.PushedBackground then
@@ -195,7 +195,7 @@ local function AddButtons()
   if not barsHooked then
     barsHooked = true
     -- Die Trennstriche werden bei jeder Neuanordnung neu vergeben.
-    HookMethod(_G.BagsBar, "UpdateDividers", ApplyBars)
+    HookMethod(BagsBar, "UpdateDividers", ApplyBars)
   end
 end
 

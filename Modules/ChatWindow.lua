@@ -35,7 +35,7 @@ end
 
 -- Ruft callback fuer jedes vorhandene Chatfenster auf, auch fuer Fluesterfenster.
 local function ForEachChat(callback)
-  for _, name in ipairs(_G.CHAT_FRAMES or {}) do
+  for _, name in ipairs(CHAT_FRAMES or {}) do
     local chat = _G[name]
     if chat and chat.Background then
       callback(chat)
@@ -122,7 +122,7 @@ local function ApplyBorder(chat)
 end
 
 local function PrimaryChat()
-  return _G.GENERAL_CHAT_DOCK and _G.GENERAL_CHAT_DOCK.primary
+  return GENERAL_CHAT_DOCK and GENERAL_CHAT_DOCK.primary
 end
 
 -- Zieht die Groessengrenze auf Bildschirmgroesse. Im Bearbeitungsmodus gilt fuer das

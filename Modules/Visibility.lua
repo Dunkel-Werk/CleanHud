@@ -4,18 +4,22 @@
 
 local module = {}
 
--- Zuordnung Frame-Name -> DB-Option.
+-- Ueber die Deckkraft ausgeblendete Fenster: Frame-Name -> DB-Option.
+-- Das Spielerfenster wird dagegen per Hide/Show geschaltet (siehe module.Apply).
 local FRAME_OPTIONS = {
-  { frame = "PlayerFrame", option = "hidePlayerFrame" },
-  { frame = "TargetFrame", option = "hideTargetFrame", alpha = true },
-  { frame = "FocusFrame", option = "hideFocusFrame", alpha = true },
-  { frame = "DebuffFrame", option = "hideDebuffFrame", alpha = true },
+  { frame = "TargetFrame", option = "hideTargetFrame" },
+  { frame = "FocusFrame", option = "hideFocusFrame" },
+  { frame = "DebuffFrame", option = "hideDebuffFrame" },
 }
 
 local applyFrame = nil
 -- Bereits mit einem OnShow-Hook versehene Einheitenfenster, Schluessel ist der Frame-Name.
 local unitFramesHooked = {}
 local debuffFrameHooked = nil
+-- Von CleanHud ausgeblendete Fenster. Nur diese werden wieder eingeblendet, damit von
+-- anderen Addons ausgeblendete Fenster verborgen bleiben. Schluessel ist der Frame-Name.
+local originalAlpha = {}
+local playerFrameHidden = false
 local idleFadeFrame = nil
 local fadeControllers = {}
 local fadeControllerByKey = {}
@@ -40,6 +44,23 @@ end
 local function SetFrameAlpha(frame, alpha)
   if frame and frame.SetAlpha then
     pcall(frame.SetAlpha, frame, alpha)
+  end
+end
+
+-- Blendet ein Fenster ueber die Deckkraft aus und merkt sich den vorherigen Wert.
+local function HideByAlpha(frameName, frame)
+  if originalAlpha[frameName] == nil then
+    originalAlpha[frameName] = frame:GetAlpha()
+  end
+  frame:SetAlpha(0)
+end
+
+-- Stellt die Deckkraft nur wieder her, wenn CleanHud das Fenster ausgeblendet hat.
+local function RestoreAlpha(frameName, frame)
+  local alpha = originalAlpha[frameName]
+  if alpha ~= nil then
+    originalAlpha[frameName] = nil
+    frame:SetAlpha(alpha)
   end
 end
 
@@ -367,7 +388,7 @@ local function HookUnitFrame(frameName, option)
     -- Die geschuetzten Fenster lassen sich im Kampf nicht zuverlaessig
     -- ausblenden, etwa wenn ein Angreifer zum Ziel wird. Die Deckkraft kann
     -- angepasst werden, ohne den geschuetzten Sichtbarkeitszustand zu aendern.
-    frame:SetAlpha(0)
+    HideByAlpha(frameName, frame)
   end)
 end
 
@@ -383,7 +404,7 @@ local function HookDebuffFrame()
   debuffFrameHooked = debuffFrame
   debuffFrame:HookScript("OnShow", function(frame)
     if ShouldHide("hideDebuffFrame") then
-      frame:SetAlpha(0)
+      HideByAlpha("DebuffFrame", frame)
     end
   end)
 end
@@ -395,7 +416,7 @@ local function ApplyUnitFrameVisibility(frameName, option)
   HookUnitFrame(frameName, option)
   local unitFrame = _G[frameName]
   if unitFrame and unitFrame.SetAlpha then
-    unitFrame:SetAlpha(0)
+    HideByAlpha(frameName, unitFrame)
   end
 end
 
@@ -409,27 +430,28 @@ function module.Apply()
   HookUnitFrame("FocusFrame", "hideFocusFrame")
   HookDebuffFrame()
   for _, entry in ipairs(FRAME_OPTIONS) do
-    if entry.alpha then
-      local f = _G[entry.frame]
-      if f and f.SetAlpha then
-        f:SetAlpha(ShouldHide(entry.option) and 0 or 1)
+    local f = _G[entry.frame]
+    if f and f.SetAlpha then
+      if ShouldHide(entry.option) then
+        HideByAlpha(entry.frame, f)
+      else
+        RestoreAlpha(entry.frame, f)
       end
     end
   end
-  if InCombatLockdown() then
+  -- Hide/Show ist beim geschuetzten Spielerfenster nur ausserhalb des Kampfes erlaubt.
+  local playerFrame = PlayerFrame
+  if not playerFrame or InCombatLockdown() then
     return
   end
-  for _, entry in ipairs(FRAME_OPTIONS) do
-    local f = _G[entry.frame]
-    if f and entry.alpha and f.SetAlpha then
-      f:SetAlpha(ShouldHide(entry.option) and 0 or 1)
-    elseif f and f.Show and f.Hide then
-      if ShouldHide(entry.option) then
-        f:Hide()
-      else
-        f:Show()
-      end
+  if ShouldHide("hidePlayerFrame") then
+    if playerFrame:IsShown() then
+      playerFrameHidden = true
+      playerFrame:Hide()
     end
+  elseif playerFrameHidden then
+    playerFrameHidden = false
+    playerFrame:Show()
   end
 end
 

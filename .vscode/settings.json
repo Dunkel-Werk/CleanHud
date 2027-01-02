@@ -53,6 +53,18 @@
         "UnitPopup_ShowMenu",
         "AuraContainerSortMethod",
         "AuraContainerSortDirection",
-        "CurveConstants"
+        "CurveConstants",
+        "MainActionBar",
+        "StatusTrackingBarManager",
+        "BagsBar",
+        "MicroMenu",
+        "GENERAL_CHAT_DOCK",
+        "CHAT_FRAMES",
+        "MinimapCompassTexture",
+        "MinimapCompassTextureUnderlay",
+        "AddonCompartmentFrame",
+        "GameTimeFrame",
+        "PlayerFrame",
+        "UISpecialFrames"
     ]
 }

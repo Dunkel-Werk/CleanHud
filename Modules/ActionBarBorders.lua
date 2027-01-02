@@ -43,7 +43,7 @@ end
 
 -- Aussenrahmen und Trennstriche der Hauptleiste.
 local function ApplyMainBar()
-  local bar = _G.MainActionBar
+  local bar = MainActionBar
   if not bar then
     return
   end
@@ -96,7 +96,7 @@ local function AddActionBars()
       AddButton(button)
     end
   end
-  local mainBar = _G.MainActionBar
+  local mainBar = MainActionBar
   if not mainBarHooked and mainBar and mainBar.UpdateDividers then
     mainBarHooked = true
     -- Die Trennstriche werden bei jeder Neuanordnung neu vergeben.
@@ -141,7 +141,7 @@ end
 -- Beide Container zeigen je nach Lage Erfahrung, Ruf oder Ehre; der Rahmen gehoert
 -- zum Container und gilt daher fuer jede dieser Leisten.
 local function AddStatusBars()
-  local manager = _G.StatusTrackingBarManager
+  local manager = StatusTrackingBarManager
   for _, container in ipairs(manager and manager.barContainers or {}) do
     if not containers[container] and container.BarFrameTexture then
       local rim = CleanHud.ArcHud.CreateVectorLayer(container, 0)

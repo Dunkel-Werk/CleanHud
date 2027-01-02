@@ -392,9 +392,8 @@ local function AddDropdown(label, key, choices, setValue, tooltipKey)
   local function Refresh()
     local db = ArcDB()
     if not db then return end
-    local value = db[key]
     -- Alte Versionen speicherten "linear" fuer vertikale Fuellung.
-    if value == "linear" then value = "vertical" end
+    local value = db[key] == "linear" and "vertical" or db[key]
     UIDropDownMenu_SetSelectedValue(dropdown, value)
     UIDropDownMenu_SetText(dropdown, ChoiceLabel(value))
   end
@@ -638,6 +637,10 @@ function module.CreatePanel()
     end
   end)
   panel:SetClampedToScreen(true)
+  -- Blizzard schliesst die hier eingetragenen Fenster mit Escape.
+  if UISpecialFrames then
+    table.insert(UISpecialFrames, "CleanHud_OptionsPanel")
+  end
   AddPanelSurface(panel, { 0.035, 0.03, 0.025, 0.96 }, { 0.45, 0.4, 0.3, 0.95 })
 
   local sidebar = CreateFrame("Frame", nil, panel)
@@ -701,11 +704,11 @@ function module.CreatePanel()
 
   local tabDefinitions = {
     { id = "general", label = L("tab_general") },
-    { id = "positions", label = L("tab_positions") },
-    { id = "opacity", label = L("tab_opacity") },
-    { id = "colors", label = L("tab_colors") },
-    { id = "values", label = L("tab_values") },
     { id = "elements", label = L("tab_elements") },
+    { id = "values", label = L("tab_values") },
+    { id = "positions", label = L("tab_positions") },
+    { id = "colors", label = L("tab_colors") },
+    { id = "opacity", label = L("tab_opacity") },
     { id = "advanced", label = L("tab_advanced") },
   }
   tabs = {}
@@ -902,18 +905,21 @@ function module.CreatePanel()
   AddSection(L("section_elements"))
   AddCheck(L("player_portrait"), "showPlayerPortrait")
   AddCheck(L("player_level"), "showPlayerLevel")
+  AddCheck(L("player_debuffs"), "showPlayerDebuffs")
   AddCheck(L("pet_arcs"), "showPet")
   AddCheck(L("pet_portrait"), "showPetPortrait")
   AddCheck(L("pet_level"), "showPetLevel")
   AddCheck(L("target_arcs"), "showTarget")
   AddCheck(L("target_portrait"), "showTargetPortrait")
   AddCheck(L("target_level"), "showTargetLevel")
+  AddCheck(L("target_debuffs"), "showTargetDebuffs")
   AddCheck(L("target_of_target"), "showTargetTarget")
   AddCheck(L("target_of_target_portrait"), "showTargetTargetPortrait")
   AddCheck(L("target_of_target_level"), "showTargetTargetLevel")
   AddCheck(L("focus_arcs"), "showFocus")
   AddCheck(L("focus_portrait"), "showFocusPortrait")
   AddCheck(L("focus_level"), "showFocusLevel")
+  AddCheck(L("focus_debuffs"), "showFocusDebuffs")
 
   currentTab = "advanced"
   local copyDebugButton

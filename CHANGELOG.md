@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.1
+
+### Added
+
+- Debuffs on the focus target, shown above its portrait with their remaining time.
+- Options to turn the debuff displays of the player, target, and focus on or off separately, enabled by default.
+
+### Changed
+
+- The settings window now closes with Escape.
+- Reordered the tabs of the settings window.
+- Internal code cleanup: resolved editor warnings.
+
+### Fixed
+
+- Player and target debuffs were hidden together with their portrait. They now appear above the menu button (+) when the portrait is turned off.
+- The Blizzard player, target, and focus frames and the player debuff display reappeared after combat or a loading screen, even if another addon had hidden them. CleanHud now only restores what it has hidden itself.
+
 ## 1.4.0
 
 ### Added
