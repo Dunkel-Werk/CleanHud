@@ -4,7 +4,7 @@
 
 local module = {}
 local L = CleanHud.L
-local PANEL_WIDTH, PANEL_HEIGHT = 680, 640
+local PANEL_WIDTH, PANEL_HEIGHT = 800, 600
 local SIDEBAR_WIDTH = 148
 local CONTENT_WIDTH = PANEL_WIDTH - SIDEBAR_WIDTH - 36
 local SCROLL_WIDTH = CONTENT_WIDTH - 40
@@ -16,6 +16,7 @@ local tabs = {}
 local positionTabs = {}
 local panel, scrollChild, scrollFrame
 local contentPanel
+local startupButton
 local debugCopyFrame
 local debugCopyEditBox
 local activeTab = "general"
@@ -27,34 +28,6 @@ local decimalComma = GetLocale and GetLocale() == "deDE"
 local TEXT_MODES = { "none", "percent", "value", "both" }
 local ALIGN_MODES = { "auto", "left", "right" }
 local FILL_MODES ={ "vertical", "sphere", "radial" }
-local POSITION_KEYS = {
-  playerOffsetX = true, playerOffsetY = true,
-  playerValuesOffsetX = true, playerValuesOffsetY = true,
-  playerHealthValuesOffsetX = true, playerHealthValuesOffsetY = true,
-  playerPowerValuesOffsetX = true, playerPowerValuesOffsetY = true,
-  playerPortraitOffsetX = true, playerPortraitOffsetY = true,
-  petOffsetX = true, petOffsetY = true,
-  petValuesOffsetX = true, petValuesOffsetY = true,
-  petHealthValuesOffsetX = true, petHealthValuesOffsetY = true,
-  petPowerValuesOffsetX = true, petPowerValuesOffsetY = true,
-  petPortraitOffsetX = true, petPortraitOffsetY = true,
-  targetOffsetX = true, targetOffsetY = true,
-  targetValuesOffsetX = true, targetValuesOffsetY = true,
-  targetHealthValuesOffsetX = true, targetHealthValuesOffsetY = true,
-  targetPowerValuesOffsetX = true, targetPowerValuesOffsetY = true,
-  targetPortraitOffsetX = true, targetPortraitOffsetY = true,
-  targetThreatOffsetX = true, targetThreatOffsetY = true,
-  totOffsetX = true, totOffsetY = true,
-  totValuesOffsetX = true, totValuesOffsetY = true,
-  totHealthValuesOffsetX = true, totHealthValuesOffsetY = true,
-  totPowerValuesOffsetX = true, totPowerValuesOffsetY = true,
-  totPortraitOffsetX = true, totPortraitOffsetY = true,
-  focusOffsetX = true, focusOffsetY = true,
-  focusValuesOffsetX = true, focusValuesOffsetY = true,
-  focusHealthValuesOffsetX = true, focusHealthValuesOffsetY = true,
-  focusPowerValuesOffsetX = true, focusPowerValuesOffsetY = true,
-  focusPortraitOffsetX = true, focusPortraitOffsetY = true,
-}
 
 local function ChoiceLabel(value)
   local key = "choice_" .. tostring(value)
@@ -75,36 +48,29 @@ local function CoreDB()
   return CleanHudDB
 end
 
+-- Ruft eine Funktion nur bei gestarteten Modulen auf; nach einem Startfehler wuerde das
+-- betroffene Modul sonst bei jeder Aenderung erneut scheitern und die folgenden blockieren.
+local function CallStarted(names, method)
+  for _, name in ipairs(names) do
+    local target = CleanHud[name]
+    if CleanHud.IsStarted(target) then
+      target[method]()
+    end
+  end
+end
+
 local function Apply()
-  if CleanHud and CleanHud.ArcHud and CleanHud.ArcHud.ApplySettings then
+  if CleanHud.IsStarted(CleanHud.ArcHud) then
     CleanHud.ArcHud:ApplySettings()
   end
-  if CleanHud and CleanHud.Visibility and CleanHud.Visibility.Apply then
-    CleanHud.Visibility.Apply()
-  end
-  if CleanHud and CleanHud.MinimapBorder and CleanHud.MinimapBorder.Apply then
-    CleanHud.MinimapBorder.Apply()
-  end
-  if CleanHud and CleanHud.MinimapHeader and CleanHud.MinimapHeader.Apply then
-    CleanHud.MinimapHeader.Apply()
-  end
-  if CleanHud and CleanHud.BarBorders and CleanHud.BarBorders.Apply then
-    CleanHud.BarBorders.Apply()
-  end
-  if CleanHud and CleanHud.ActionBarBorders and CleanHud.ActionBarBorders.Apply then
-    CleanHud.ActionBarBorders.Apply()
-  end
-  if CleanHud and CleanHud.ChatWindow and CleanHud.ChatWindow.Apply then
-    CleanHud.ChatWindow.Apply()
-  end
+  CallStarted({ "Visibility", "MinimapBorder", "MinimapHeader", "BarBorders",
+    "ActionBarBorders", "ChatWindow" }, "Apply")
 end
 
 -- Nur die schmalen Rahmen neu einfaerben; das HUD-Layout bleibt unberuehrt.
 local function ApplyBorders()
-  CleanHud.MinimapBorder.Apply()
-  CleanHud.BarBorders.Apply()
-  CleanHud.ActionBarBorders.Apply()
-  CleanHud.ChatWindow.ApplyBorders()
+  CallStarted({ "MinimapBorder", "BarBorders", "ActionBarBorders" }, "Apply")
+  CallStarted({ "ChatWindow" }, "ApplyBorders")
 end
 
 local function NewLabel(parent, value, font)
@@ -226,10 +192,10 @@ local function ParseNumber(text)
   return tonumber(normalized)
 end
 
-local function LabelRow(label)
+local function LabelRow(label, indent)
   local row = NewRow()
   local fs = NewLabel(row, label)
-  fs:SetPoint("LEFT", row, "LEFT", 5, 0)
+  fs:SetPoint("LEFT", row, "LEFT", 5 + (indent or 0), 0)
   return row
 end
 
@@ -240,8 +206,23 @@ local function AddSection(label)
   return row
 end
 
-local function AddCheck(label, key, isCore, onChange)
-  local row = LabelRow(label)
+-- Einrueckung der Zeilen unter einer Gruppenueberschrift.
+local GROUP_INDENT = 12
+
+-- Ueberschrift mit Trennlinie fuer zusammengehoerende Zeilen.
+local function AddGroupTitle(label)
+  local row = AddSection(label)
+  local line = row:CreateTexture(nil, "ARTWORK")
+  line:SetTexture("Interface\\Buttons\\WHITE8X8")
+  line:SetVertexColor(1, 0.82, 0.2, 0.3)
+  line:SetHeight(1)
+  line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 5, 0)
+  line:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -5, 0)
+  return row
+end
+
+local function AddCheck(label, key, isCore, onChange, indent)
+  local row = LabelRow(label, indent)
   local db = isCore and CoreDB or ArcDB
   local cb = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
   cb:SetSize(24, 24)
@@ -264,12 +245,10 @@ local function AddCheck(label, key, isCore, onChange)
   return row
 end
 
-local function AddNumber(label, key, minValue, maxValue, format, isCore)
-  local row = LabelRow(label)
-  if POSITION_KEYS[key] then positionRows[#positionRows + 1] = row end
+-- Zahlenfeld fuer einen DB-Wert; platziert wird es vom Aufrufer. Liefert Feld und Refresh.
+local function NewNumberField(row, key, minValue, maxValue, format, isCore)
   local eb = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
   eb:SetSize(65, 20)
-  eb:SetPoint("RIGHT", row, "RIGHT", -7, 0)
   eb:SetAutoFocus(false)
   eb:SetNumeric(false)
   eb:SetJustifyH("RIGHT")
@@ -298,17 +277,22 @@ local function AddNumber(label, key, minValue, maxValue, format, isCore)
   eb:SetScript("OnEnterPressed", eb.ClearFocus)
   eb:SetScript("OnEditFocusLost", Commit)
   eb:SetScript("OnEscapePressed", function(self) Refresh(); self:ClearFocus() end)
-  row.Refresh = Refresh
-  row.editBox = eb
-  AddTooltip(row, key)
   AddTooltip(eb, key)
+  return eb, Refresh
+end
+
+local function AddNumber(label, key, minValue, maxValue, format, isCore, indent)
+  local row = LabelRow(label, indent)
+  row.editBox, row.Refresh = NewNumberField(row, key, minValue, maxValue, format, isCore)
+  row.editBox:SetPoint("RIGHT", row, "RIGHT", -7, 0)
+  AddTooltip(row, key)
   return row
 end
 
 -- Zahlenfeld mit Schieberegler. onSlide(value) uebernimmt den Wert waehrend des
 -- Ziehens; das vollstaendige Layout folgt erst beim Loslassen, weil es alle SVGs neu laedt.
-local function AddSlider(label, key, minValue, maxValue, step, format, onSlide)
-  local row = AddNumber(label, key, minValue, maxValue, format)
+local function AddSlider(label, key, minValue, maxValue, step, format, onSlide, indent)
+  local row = AddNumber(label, key, minValue, maxValue, format, false, indent)
   local eb = row.editBox
   local refreshNumber = row.Refresh
   local slider = CreateFrame("Slider", nil, row)
@@ -362,9 +346,9 @@ end
 
 -- setValue ersetzt optional das direkte Schreiben in die DB.
 -- tooltipKey: gemeinsamer Tooltip mehrerer Felder, sonst gilt key.
-local function AddDropdown(label, key, choices, setValue, tooltipKey)
+local function AddDropdown(label, key, choices, setValue, tooltipKey, indent)
   tooltipKey = tooltipKey or key
-  local row = LabelRow(label)
+  local row = LabelRow(label, indent)
   local dropdown = CreateFrame("Frame", nil, row, "UIDropDownMenuTemplate")
   dropdown:SetPoint("RIGHT", row, "RIGHT", 8, 0)
   UIDropDownMenu_SetWidth(dropdown, 130)
@@ -401,15 +385,37 @@ local function AddDropdown(label, key, choices, setValue, tooltipKey)
   AddTooltip(row, tooltipKey)
   AddTooltip(dropdown, tooltipKey)
   AddTooltip(dropdown.Button, tooltipKey)
+  row.dropdown = dropdown
   return row
 end
 
--- Textausrichtung von Leben und Ressource einer Einheit.
-local function AddAlignment(prefix)
-  AddDropdown(L("align_health"), prefix .. "HealthAlign", ALIGN_MODES, nil, "healthAlign")
-  AddDropdown(L("align_power"), prefix .. "PowerAlign", ALIGN_MODES, nil, "powerAlign")
+-- Auswahl der Textausrichtung, so breit wie die X- und Y-Felder darueber (siehe AddPositionGroup).
+local function AddTextAlign(key, tooltipKey)
+  local row = AddDropdown(L("text_align"), key, ALIGN_MODES, nil, tooltipKey, GROUP_INDENT)
+  UIDropDownMenu_SetWidth(row.dropdown, 155)
+  row.dropdown:ClearAllPoints()
+  row.dropdown:SetPoint("RIGHT", row, "RIGHT", 10, 0)
 end
 
+-- Ueberschrift mit X- und Y-Versatz eines Elements; key ist der DB-Schluessel ohne X/Y.
+local function AddPositionGroup(title, key)
+  AddGroupTitle(title)
+  local row = LabelRow(L("position_xy"), GROUP_INDENT)
+  positionRows[#positionRows + 1] = row
+  local fieldX, RefreshX = NewNumberField(row, key .. "X", -1000, 1000, "%.0f")
+  local fieldY, RefreshY = NewNumberField(row, key .. "Y", -1000, 1000, "%.0f")
+  -- Von rechts nach links: Feld Y, Beschriftung Y, Feld X, Beschriftung X.
+  fieldY:SetPoint("RIGHT", row, "RIGHT", -7, 0)
+  local labelY = NewLabel(row, "Y")
+  labelY:SetPoint("RIGHT", fieldY, "LEFT", -10, 0)
+  fieldX:SetPoint("RIGHT", labelY, "LEFT", -16, 0)
+  local labelX = NewLabel(row, "X")
+  labelX:SetPoint("RIGHT", fieldX, "LEFT", -10, 0)
+  row.Refresh = function()
+    RefreshX()
+    RefreshY()
+  end
+end
 -- isCore: Farbe liegt in CleanHudDB statt in den HUD-Optionen.
 -- applyFn: ersetzt das vollstaendige Apply() nach einer Farbaenderung.
 local function AddColor(label, key, enableKey, isCore, applyFn)
@@ -523,25 +529,98 @@ local function AddNestedCheck(label, side, field)
   return row
 end
 
-local function AddButton(label, callback, tooltipKey)
-  local row = NewRow(32)
-  local btn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-  btn:SetSize(180, 24)
-  btn:SetPoint("CENTER")
-  btn:SetText(label)
-  btn:SetScript("OnClick", callback)
-  row.button = btn
-  AddTooltip(row, tooltipKey)
-  AddTooltip(btn, tooltipKey)
-  return row
-end
-
 local function RefreshAll()
   for _, row in ipairs(rows) do
     if row.Refresh then row.Refresh() end
   end
 end
 
+local function NewButton(row, label, width, callback, tooltipKey)
+  local btn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+  btn:SetSize(width, 24)
+  btn:SetText(label)
+  btn:SetScript("OnClick", callback)
+  AddTooltip(btn, tooltipKey)
+  return btn
+end
+
+local function AddButton(label, callback, tooltipKey)
+  local row = NewRow(32)
+  local btn = NewButton(row, label, 180, callback, tooltipKey)
+  btn:SetPoint("CENTER")
+  row.button = btn
+  AddTooltip(row, tooltipKey)
+  return row
+end
+
+-- Zuruecksetzen im Positions-Tab: mit unitPrefix nur diese Einheit, ohne (Unter-Tab fuer alle
+-- Einheiten) alle Elemente einschliesslich der Groesse.
+local function AddPositionResetButton(unitPrefix)
+  local key = unitPrefix and "reset_unit_positions" or "reset_positions"
+  NewButton(NewRow(32), L(key), unitPrefix and 150 or 210, function()
+    if not ArcDB() then return end
+    CleanHud.ArcHudDefaults.ResetLayout(unitPrefix)
+    Apply()
+    RefreshAll()
+  end, key):SetPoint("CENTER")
+end
+-- Gedrueckt halten: kurze Wartezeit, damit ein Klick ein Einzelschritt bleibt, danach
+-- eine Einheit je Intervall (Sekunden).
+local HOLD_DELAY, HOLD_INTERVAL = 0.3, 0.01
+
+-- Knopf, der onStep(anzahl) aufruft: beim Klick mit 1, beim Gedrueckthalten fortlaufend.
+local function NewHoldButton(row, label, width, onStep, tooltipKey)
+  local held = false
+  local btn = NewButton(row, label, width, function()
+    -- Nach dem Halten folgt beim Loslassen noch ein Klick; er zaehlt nicht als Schritt.
+    if not held then onStep(1) end
+    held = false
+  end, tooltipKey)
+  local function Stop()
+    btn:SetScript("OnUpdate", nil)
+  end
+  -- HookScript, weil die Vorlage eigene Maus-Skripte fuer die Darstellung nutzt.
+  btn:HookScript("OnMouseDown", function(_, mouseButton)
+    if mouseButton ~= "LeftButton" then return end
+    held = false
+    local pending = -HOLD_DELAY
+    btn:SetScript("OnUpdate", function(_, elapsed)
+      -- Ein Bild dauert meist laenger als ein Intervall: faellige Schritte zusammenfassen.
+      pending = pending + elapsed
+      local steps = math.floor(pending / HOLD_INTERVAL)
+      if steps > 0 then
+        held = true
+        pending = pending - steps * HOLD_INTERVAL
+        onStep(steps)
+      end
+    end)
+  end)
+  btn:HookScript("OnMouseUp", Stop)
+  btn:HookScript("OnHide", Stop)
+  return btn
+end
+
+-- Verschiebt alle Einheiten gemeinsam ueber vier kreuzfoermig angeordnete Knoepfe.
+local function AddMoveAll()
+  AddGroupTitle(L("move_all"))
+  local function Move(deltaX, deltaY)
+    if not ArcDB() then return end
+    CleanHud.ArcHudDefaults.MoveAll(deltaX, deltaY)
+    CallStarted({ "ArcHud" }, "ApplyGroupPositions")
+    module.RefreshPositionInputs()
+  end
+  local row = NewRow(108)
+  for _, button in ipairs({
+    { key = "move_up", x = 0, y = 1 },
+    { key = "move_down", x = 0, y = -1 },
+    { key = "move_left", x = -1, y = 0 },
+    { key = "move_right", x = 1, y = 0 },
+  }) do
+    NewHoldButton(row, L(button.key), 100, function(steps)
+      Move(button.x * steps, button.y * steps)
+    end, "move_all"):SetPoint("CENTER", row, "CENTER", button.x * 106, button.y * 30)
+  end
+end
 local function LayoutRows(tab, subtab)
   local y = -8
   for _, row in ipairs(tabRows[tab] or {}) do
@@ -661,14 +740,18 @@ function module.CreatePanel()
     { id = "target", label = L("drag_target") },
     { id = "tot", label = L("drag_target_of_target") },
     { id = "focus", label = L("drag_focus") },
+    { id = "all", label = L("tab_all_units") },
   }
-  -- Fuenf Tabs muessen nebeneinander in den Inhaltsbereich passen.
-  local subTabWidth = 93
-  for index, definition in ipairs(positionTabDefinitions) do
+  -- Sechs Tabs muessen nebeneinander in den Inhaltsbereich passen; der laengste Name
+  -- bekommt mehr Platz.
+  local subTabX = 10
+  for _, definition in ipairs(positionTabDefinitions) do
     local subTabId = definition.id
+    local subTabWidth = subTabId == "tot" and 111 or 94
     local button = CreateFrame("Button", nil, contentPanel, "UIPanelButtonTemplate")
     button:SetSize(subTabWidth, 25)
-    button:SetPoint("TOPLEFT", contentPanel, "TOPLEFT", 10 + (index - 1) * (subTabWidth + 3), -10)
+    button:SetPoint("TOPLEFT", contentPanel, "TOPLEFT", subTabX, -10)
+    subTabX = subTabX + subTabWidth + 3
     button:SetText(definition.label)
     button:SetNormalFontObject("GameFontNormalSmall")
     button:SetHighlightFontObject("GameFontHighlightSmall")
@@ -701,6 +784,14 @@ function module.CreatePanel()
 
   local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -4, -4)
+
+  -- Nur nach einem Startfehler sichtbar; oeffnet den Fehlerbericht erneut.
+  startupButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+  startupButton:SetSize(170, 22)
+  startupButton:SetPoint("RIGHT", close, "LEFT", -6, 0)
+  startupButton:SetText(L("startup_show"))
+  startupButton:SetScript("OnClick", function() CleanHud.ShowStartupReport() end)
+  startupButton:Hide()
 
   local tabDefinitions = {
     { id = "general", label = L("tab_general") },
@@ -737,122 +828,59 @@ function module.CreatePanel()
   scrollFrame:SetScrollChild(scrollChild)
 
   -- Allgemein
-  AddSection(L("section_general"))
-  AddCheck(L("arcs_enabled"), "enabled")
+  AddGroupTitle(L("group_hud"))
+  AddCheck(L("arcs_enabled"), "enabled", false, nil, GROUP_INDENT)
   AddDropdown(L("bar_shape"), "fillMode", FILL_MODES, function(mode)
-    CleanHud.ArcHud:SetFillMode(mode)
+    CleanHud.ArcHudDefaults.SetFillMode(mode)
     -- Groesse und Positionen wechseln mit der Form; Eingabefelder nachziehen.
     RefreshAll()
-  end)
+  end, nil, GROUP_INDENT)
   AddSlider(L("scale"), "scale", 1, 5, 0.05, "%.2f", function(value)
     CleanHud.ArcHud:SetScale(value)
-  end)
+  end, GROUP_INDENT)
   -- Die Groesse braucht das volle Layout; beim Ziehen aendert sich daher nur die Zahl.
   AddSlider(L("size"), "size", 100, 500, 5, "%.0f", function(value)
     ArcDB().size = value
-  end)
-  AddSection(L("section_default_ui"))
-  AddCheck(L("fade_chat"), "fadeChat", true)
-  AddCheck(L("fade_quest_tracker"), "fadeQuestTracker", true)
-  AddCheck(L("hide_player_frame"), "hidePlayerFrame", true)
-  AddCheck(L("hide_target_frame"), "hideTargetFrame", true)
-  AddCheck(L("hide_focus_frame"), "hideFocusFrame", true)
-  AddCheck(L("hide_debuff_frame"), "hideDebuffFrame", true)
-  AddCheck(L("thin_minimap_border"), "thinMinimapBorder", true)
-  AddCheck(L("hide_minimap_header_borders"), "hideMinimapHeaderBorders", true)
-  AddCheck(L("thin_bar_borders"), "thinBarBorders", true)
-  AddCheck(L("thin_action_bar_borders"), "thinActionBarBorders", true)
-  AddCheck(L("thin_status_bar_borders"), "thinStatusBarBorders", true)
-  AddCheck(L("thin_chat_border"), "thinChatBorder", true)
-  AddCheck(L("resizable_chat"), "resizableChat", true)
+  end, GROUP_INDENT)
+  -- Standardoberflaeche von Blizzard, nach Art der Aenderung gruppiert.
+  AddGroupTitle(L("group_hide_frames"))
+  AddCheck(L("hide_player_frame"), "hidePlayerFrame", true, nil, GROUP_INDENT)
+  AddCheck(L("hide_target_frame"), "hideTargetFrame", true, nil, GROUP_INDENT)
+  AddCheck(L("hide_focus_frame"), "hideFocusFrame", true, nil, GROUP_INDENT)
+  AddCheck(L("hide_debuff_frame"), "hideDebuffFrame", true, nil, GROUP_INDENT)
+  AddGroupTitle(L("group_chat_quest"))
+  AddCheck(L("fade_chat"), "fadeChat", true, nil, GROUP_INDENT)
+  AddCheck(L("fade_quest_tracker"), "fadeQuestTracker", true, nil, GROUP_INDENT)
+  AddCheck(L("resizable_chat"), "resizableChat", true, nil, GROUP_INDENT)
+  AddGroupTitle(L("group_thin_borders"))
+  AddCheck(L("thin_minimap_border"), "thinMinimapBorder", true, nil, GROUP_INDENT)
+  AddCheck(L("thin_bar_borders"), "thinBarBorders", true, nil, GROUP_INDENT)
+  AddCheck(L("thin_action_bar_borders"), "thinActionBarBorders", true, nil, GROUP_INDENT)
+  AddCheck(L("thin_status_bar_borders"), "thinStatusBarBorders", true, nil, GROUP_INDENT)
+  AddCheck(L("thin_chat_border"), "thinChatBorder", true, nil, GROUP_INDENT)
+  AddCheck(L("hide_minimap_header_borders"), "hideMinimapHeaderBorders", true, nil, GROUP_INDENT)
 
   currentTab = "positions"
-  currentSubTab = "player"
-  AddSection(L("drag_player"))
   LabelRow(L("drag_hint"))
-  AddNumber(L("player_x"), "playerOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("player_y"), "playerOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("player_values_x"), "playerValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("player_values_y"), "playerValuesOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("player_health_values_x"), "playerHealthValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("player_health_values_y"), "playerHealthValuesOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("player_power_values_x"), "playerPowerValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("player_power_values_y"), "playerPowerValuesOffsetY", -1000, 1000, "%.0f")
-  AddAlignment("player")
-  AddNumber(L("player_portrait_x"), "playerPortraitOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("player_portrait_y"), "playerPortraitOffsetY", -1000, 1000, "%.0f")
-
-  currentSubTab = "pet"
-  AddSection(L("drag_pet"))
-  LabelRow(L("drag_hint"))
-  AddNumber(L("pet_x"), "petOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("pet_y"), "petOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("pet_values_x"), "petValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("pet_values_y"), "petValuesOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("pet_health_values_x"), "petHealthValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("pet_health_values_y"), "petHealthValuesOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("pet_power_values_x"), "petPowerValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("pet_power_values_y"), "petPowerValuesOffsetY", -1000, 1000, "%.0f")
-  AddAlignment("pet")
-  AddNumber(L("pet_portrait_x"), "petPortraitOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("pet_portrait_y"), "petPortraitOffsetY", -1000, 1000, "%.0f")
-
-  currentSubTab = "target"
-  AddSection(L("drag_target"))
-  LabelRow(L("drag_hint"))
-  AddNumber(L("target_x"), "targetOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("target_y"), "targetOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("target_values_x"), "targetValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("target_values_y"), "targetValuesOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("target_health_values_x"), "targetHealthValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("target_health_values_y"), "targetHealthValuesOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("target_power_values_x"), "targetPowerValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("target_power_values_y"), "targetPowerValuesOffsetY", -1000, 1000, "%.0f")
-  AddAlignment("target")
-  AddNumber(L("target_portrait_x"), "targetPortraitOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("target_portrait_y"), "targetPortraitOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("target_threat_x"), "targetThreatOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("target_threat_y"), "targetThreatOffsetY", -1000, 1000, "%.0f")
-
-  currentSubTab = "tot"
-  AddSection(L("drag_target_of_target"))
-  LabelRow(L("drag_hint"))
-  AddNumber(L("target_of_target_x"), "totOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("target_of_target_y"), "totOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("tot_values_x"), "totValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("tot_values_y"), "totValuesOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("tot_health_values_x"), "totHealthValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("tot_health_values_y"), "totHealthValuesOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("tot_power_values_x"), "totPowerValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("tot_power_values_y"), "totPowerValuesOffsetY", -1000, 1000, "%.0f")
-  AddAlignment("tot")
-  AddNumber(L("tot_portrait_x"), "totPortraitOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("tot_portrait_y"), "totPortraitOffsetY", -1000, 1000, "%.0f")
-
-  currentSubTab = "focus"
-  AddSection(L("drag_focus"))
-  LabelRow(L("drag_hint"))
-  AddNumber(L("focus_x"), "focusOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("focus_y"), "focusOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("focus_values_x"), "focusValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("focus_values_y"), "focusValuesOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("focus_health_values_x"), "focusHealthValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("focus_health_values_y"), "focusHealthValuesOffsetY", -1000, 1000, "%.0f")
-  AddNumber(L("focus_power_values_x"), "focusPowerValuesOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("focus_power_values_y"), "focusPowerValuesOffsetY", -1000, 1000, "%.0f")
-  AddAlignment("focus")
-  AddNumber(L("focus_portrait_x"), "focusPortraitOffsetX", -1000, 1000, "%.0f")
-  AddNumber(L("focus_portrait_y"), "focusPortraitOffsetY", -1000, 1000, "%.0f")
+  -- Die Unter-Tabs nennen die Einheit; ihre IDs entsprechen den Praefixen der DB-Schluessel.
+  for _, unit in ipairs({ "player", "pet", "target", "tot", "focus" }) do
+    currentSubTab = unit
+    AddPositionGroup(L("position_all"), unit .. "Offset")
+    AddPositionGroup(L("position_values"), unit .. "ValuesOffset")
+    AddPositionGroup(L("position_health_values"), unit .. "HealthValuesOffset")
+    AddTextAlign(unit .. "HealthAlign", "healthAlign")
+    AddPositionGroup(L("position_power_values"), unit .. "PowerValuesOffset")
+    AddTextAlign(unit .. "PowerAlign", "powerAlign")
+    AddPositionGroup(L("element_portrait"), unit .. "PortraitOffset")
+    if unit == "target" then AddPositionGroup(L("position_threat"), "targetThreatOffset") end
+    AddPositionResetButton(unit)
+  end
+  currentSubTab = "all"
+  AddMoveAll()
+  AddPositionResetButton()
   currentSubTab = nil
-  AddButton(L("reset_positions"), function()
-    if not ArcDB() then return end
-    CleanHud.ArcHud:ResetLayout()
-    Apply()
-    RefreshAll()
-  end, "reset_positions")
 
   currentTab = "opacity"
-  AddSection(L("section_opacity"))
   AddNumber(L("in_combat"), "alphaCombat", 0.05, 1.0, "%.2f")
   AddNumber(L("with_target"), "alphaTarget", 0.05, 1.0, "%.2f")
   AddNumber(L("at_rest"), "alphaRest", 0.05, 1.0, "%.2f")
@@ -860,7 +888,6 @@ function module.CreatePanel()
   AddNumber(L("idle_alpha"), "idleAlpha", 0.05, 1.0, "%.2f")
 
   currentTab = "colors"
-  AddSection(L("section_colors"))
   local healthColorRow
   AddCheck(L("custom_health_color"), "useHealthColor", false, function() healthColorRow.Refresh() end)
   local healthColorHint = NewRow(38)
@@ -887,39 +914,45 @@ function module.CreatePanel()
   local borderColorRow
   AddCheck(L("custom_border_color"), "useBorderColor", true, function() borderColorRow.Refresh() end)
   borderColorRow = AddColor(L("choose_border_color"), "borderColor", "useBorderColor", true, ApplyBorders)
+  AddButton(L("reset_colors"), function()
+    if not ArcDB() then return end
+    CleanHud.ArcHudDefaults.ResetColors()
+    CleanHud.ResetBorderColor()
+    CallStarted({ "ArcHud" }, "ApplyColors")
+    CallStarted({ "ArcHud" }, "ApplyFrameColor")
+    ApplyBorders()
+    RefreshAll()
+  end, "reset_colors")
 
   currentTab = "values"
-  AddSection(L("section_numbers"))
-  AddDropdown(L("player_health"), "textPlayerHealth", TEXT_MODES)
-  AddDropdown(L("player_power"), "textPlayerPower", TEXT_MODES)
-  AddDropdown(L("pet_health"), "textPetHealth", TEXT_MODES)
-  AddDropdown(L("pet_power"), "textPetPower", TEXT_MODES)
-  AddDropdown(L("target_health"), "textTargetHealth", TEXT_MODES)
-  AddDropdown(L("target_power"), "textTargetPower", TEXT_MODES)
-  AddDropdown(L("target_of_target_health"), "textTotHealth", TEXT_MODES)
-  AddDropdown(L("target_of_target_power"), "textTotPower", TEXT_MODES)
-  AddDropdown(L("focus_health"), "textFocusHealth", TEXT_MODES)
-  AddDropdown(L("focus_power"), "textFocusPower", TEXT_MODES)
+  for _, unit in ipairs({
+    { title = "drag_player", key = "textPlayer" },
+    { title = "drag_pet", key = "textPet" },
+    { title = "drag_target", key = "textTarget" },
+    { title = "drag_target_of_target", key = "textTot" },
+    { title = "drag_focus", key = "textFocus" },
+  }) do
+    AddGroupTitle(L(unit.title))
+    AddDropdown(L("value_health"), unit.key .. "Health", TEXT_MODES, nil, nil, GROUP_INDENT)
+    AddDropdown(L("value_power"), unit.key .. "Power", TEXT_MODES, nil, nil, GROUP_INDENT)
+  end
 
   currentTab = "elements"
-  AddSection(L("section_elements"))
-  AddCheck(L("player_portrait"), "showPlayerPortrait")
-  AddCheck(L("player_level"), "showPlayerLevel")
-  AddCheck(L("player_debuffs"), "showPlayerDebuffs")
-  AddCheck(L("pet_arcs"), "showPet")
-  AddCheck(L("pet_portrait"), "showPetPortrait")
-  AddCheck(L("pet_level"), "showPetLevel")
-  AddCheck(L("target_arcs"), "showTarget")
-  AddCheck(L("target_portrait"), "showTargetPortrait")
-  AddCheck(L("target_level"), "showTargetLevel")
-  AddCheck(L("target_debuffs"), "showTargetDebuffs")
-  AddCheck(L("target_of_target"), "showTargetTarget")
-  AddCheck(L("target_of_target_portrait"), "showTargetTargetPortrait")
-  AddCheck(L("target_of_target_level"), "showTargetTargetLevel")
-  AddCheck(L("focus_arcs"), "showFocus")
-  AddCheck(L("focus_portrait"), "showFocusPortrait")
-  AddCheck(L("focus_level"), "showFocusLevel")
-  AddCheck(L("focus_debuffs"), "showFocusDebuffs")
+  -- Je Einheit eine Gruppe; der Gruppenname steht in der Ueberschrift, nicht in den Zeilen.
+  for _, unit in ipairs({
+    { title = "drag_player", key = "showPlayer", debuffs = true },
+    { title = "drag_pet", key = "showPet", switchable = true },
+    { title = "drag_target", key = "showTarget", switchable = true, debuffs = true },
+    { title = "drag_target_of_target", key = "showTargetTarget", switchable = true },
+    { title = "drag_focus", key = "showFocus", switchable = true, debuffs = true },
+  }) do
+    AddGroupTitle(L(unit.title))
+    -- Die Spieleranzeige selbst ist nicht abschaltbar.
+    if unit.switchable then AddCheck(L("element_display"), unit.key, false, nil, GROUP_INDENT) end
+    AddCheck(L("element_portrait"), unit.key .. "Portrait", false, nil, GROUP_INDENT)
+    AddCheck(L("element_level"), unit.key .. "Level", false, nil, GROUP_INDENT)
+    if unit.debuffs then AddCheck(L("element_debuffs"), unit.key .. "Debuffs", false, nil, GROUP_INDENT) end
+  end
 
   currentTab = "advanced"
   local copyDebugButton
@@ -974,8 +1007,22 @@ function module.RefreshPositionInputs()
 end
 
 function module.Toggle()
-  if not panel then module.CreatePanel() end
-  if panel:IsShown() then panel:Hide() else RefreshAll(); panel:Show() end
+  if not CleanHud.IsStarted(module) then
+    print(L("startup_options_unavailable"))
+    return
+  end
+  if panel:IsShown() then
+    panel:Hide()
+  else
+    startupButton:SetShown(#CleanHud.StartupFailures > 0 and CleanHud.ShowStartupReport ~= nil)
+    RefreshAll()
+    panel:Show()
+  end
+end
+
+---Blendet ein nur teilweise aufgebautes Einstellungsfenster nach einem Startfehler aus.
+function module.OnStartFailed()
+  if panel then panel:Hide() end
 end
 
 function module.OnInitialize()

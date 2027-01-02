@@ -54,7 +54,7 @@ ApplyBackground = function(button)
     return
   end
   local enabled = IsEnabled()
-  button.StateTexture:SetAlpha(enabled and 0 or 1)
+  CleanHud.SetRegionHidden(button.StateTexture, enabled)
   if enabled and button.AddTexture then
     button.AddTexture:SetAlpha(0)
   end
@@ -80,9 +80,7 @@ function module.Apply()
   ApplyIconMask(GameTimeFrame, CALENDAR_INSETS)
   local tracking = cluster.Tracking
   if tracking then
-    if tracking.Background then
-      tracking.Background:SetAlpha(IsEnabled() and 0 or 1)
-    end
+    CleanHud.SetRegionHidden(tracking.Background, IsEnabled())
     ApplyIconMask(tracking.Button, TRACKING_INSETS)
   end
 end

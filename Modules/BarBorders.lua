@@ -34,12 +34,6 @@ local function IsEnabled()
   return CleanHudDB ~= nil and CleanHudDB.thinBarBorders == true
 end
 
-local function SetRegionAlpha(region, alpha)
-  if region then
-    region:SetAlpha(alpha)
-  end
-end
-
 local function IsActive(entry)
   if entry.isBag then
     local openHighlight = entry.button.SlotHighlightTexture
@@ -52,7 +46,6 @@ local function ApplyEntry(entry)
   local button = entry.button
   -- Die Blizzard-Rahmen nur ausblenden, wenn der Ersatz wirklich geladen ist.
   local showRim = IsEnabled() and entry.loaded
-  local originalAlpha = showRim and 0 or 1
   entry.rim:SetShown(showRim)
   entry.fill:SetShown(showRim)
   local red, green, blue = CleanHud.GetBorderColor()
@@ -61,13 +54,13 @@ local function ApplyEntry(entry)
   end
   entry.rim:SetVertexColor(red, green, blue, 1)
   if entry.isBag then
-    SetRegionAlpha(button:GetNormalTexture(), originalAlpha)
-    SetRegionAlpha(button:GetPushedTexture(), originalAlpha)
-    SetRegionAlpha(button:GetHighlightTexture(), showRim and 0 or HIGHLIGHT_ALPHA)
-    SetRegionAlpha(button.SlotHighlightTexture, originalAlpha)
+    CleanHud.SetRegionHidden(button:GetNormalTexture(), showRim)
+    CleanHud.SetRegionHidden(button:GetPushedTexture(), showRim)
+    CleanHud.SetRegionHidden(button:GetHighlightTexture(), showRim, HIGHLIGHT_ALPHA)
+    CleanHud.SetRegionHidden(button.SlotHighlightTexture, showRim)
   else
-    SetRegionAlpha(button.Background, originalAlpha)
-    SetRegionAlpha(button.PushedBackground, originalAlpha)
+    CleanHud.SetRegionHidden(button.Background, showRim)
+    CleanHud.SetRegionHidden(button.PushedBackground, showRim)
   end
 end
 
@@ -97,7 +90,7 @@ local function UpdateShape(entry)
   entry.fill:ClearAllPoints()
   entry.fill:SetPoint("TOPLEFT", entry.button, "TOPLEFT", insets[1] + 1, -insets[2] - 1)
   entry.fill:SetPoint("BOTTOMRIGHT", entry.button, "BOTTOMRIGHT", -insets[3] - 1, insets[4] + 1)
-  CleanHud.ArcHud.SetSVGTexture(entry.rim, SVG_MEDIA .. shape.file, function(succeeded)
+  CleanHud.Svg.SetSVGTexture(entry.rim, SVG_MEDIA .. shape.file, function(succeeded)
     entry.loaded = succeeded
     ApplyEntry(entry)
     ApplyBars()
@@ -118,7 +111,7 @@ local function AddButton(button, isBag)
   fill:SetTexture("Interface\\Buttons\\WHITE8X8")
   fill:SetVertexColor(FILL_COLOR[1], FILL_COLOR[2], FILL_COLOR[3], 0.9)
   -- Unterste OVERLAY-Ebene: ueber dem Symbol, aber unter den Zahlen.
-  local rim = CleanHud.ArcHud.CreateVectorLayer(button, -8)
+  local rim = CleanHud.Svg.CreateVectorLayer(button, -8)
   rim:SetAllPoints(button)
   local entry = { button = button, isBag = isBag, fill = fill, rim = rim, loaded = false, hovered = false }
   entries[button] = entry
@@ -162,18 +155,16 @@ ApplyBars = function()
   end
   local bagsBar, microMenu = BagsBar, MicroMenu
   if bagsBar then
-    local alpha = bagsReady and 0 or 1
-    SetRegionAlpha(bagsBar.BorderArt, alpha)
+    CleanHud.SetRegionHidden(bagsBar.BorderArt, bagsReady)
     for _, pool in pairs({ bagsBar.HorizontalDividersPool, bagsBar.VerticalDividersPool }) do
       for divider in pool:EnumerateActive() do
-        divider:SetAlpha(alpha)
+        CleanHud.SetRegionHidden(divider, bagsReady)
       end
     end
   end
   if microMenu then
-    local alpha = menuReady and 0 or 1
-    SetRegionAlpha(microMenu.BorderArt, alpha)
-    SetRegionAlpha(microMenu.BackgroundArt, alpha)
+    CleanHud.SetRegionHidden(microMenu.BorderArt, menuReady)
+    CleanHud.SetRegionHidden(microMenu.BackgroundArt, menuReady)
   end
 end
 

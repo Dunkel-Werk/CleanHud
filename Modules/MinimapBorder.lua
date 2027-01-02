@@ -45,10 +45,8 @@ local function ApplyMapRim()
   -- Bei mitdrehender Minimap ist der Kreis der Underlay und die Compass-Textur nur
   -- der Nordzeiger; dieser bleibt dann sichtbar.
   local rotating = GetCVarBool("rotateMinimap")
-  MinimapCompassTexture:SetAlpha(showRim and not rotating and 0 or 1)
-  if MinimapCompassTextureUnderlay then
-    MinimapCompassTextureUnderlay:SetAlpha(showRim and 0 or 1)
-  end
+  CleanHud.SetRegionHidden(MinimapCompassTexture, showRim and not rotating)
+  CleanHud.SetRegionHidden(MinimapCompassTextureUnderlay, showRim)
 end
 
 local function CreateMapRim()
@@ -62,11 +60,11 @@ local function CreateMapRim()
   end
   UpdateMapRimSize()
   Minimap:HookScript("OnSizeChanged", UpdateMapRimSize)
-  local rim = CleanHud.ArcHud.CreateVectorLayer(rimFrame, 0)
+  local rim = CleanHud.Svg.CreateVectorLayer(rimFrame, 0)
   mapRim = rim
   rim:SetAllPoints(rimFrame)
   rim:Show()
-  CleanHud.ArcHud.SetSVGTexture(rim, SVG_MEDIA .. "minimap_rim.svg", function(succeeded)
+  CleanHud.Svg.SetSVGTexture(rim, SVG_MEDIA .. "minimap_rim.svg", function(succeeded)
     rimLoaded = succeeded
     ApplyMapRim()
   end)
@@ -84,12 +82,12 @@ local function AddButtonRim(button, border, diameter)
   if buttonRims[button] or not border then
     return
   end
-  local rim = CleanHud.ArcHud.CreateVectorLayer(button, 7)
+  local rim = CleanHud.Svg.CreateVectorLayer(button, 7)
   rim:SetPoint("CENTER", button, "CENTER")
   rim:SetSize(diameter * BUTTON_RIM_SCALE, diameter * BUTTON_RIM_SCALE)
   local entry = { rim = rim, border = border, borderAlpha = border:GetAlpha(), loaded = false }
   buttonRims[button] = entry
-  CleanHud.ArcHud.SetSVGTexture(rim, SVG_MEDIA .. "minimap_button_rim.svg", function(succeeded)
+  CleanHud.Svg.SetSVGTexture(rim, SVG_MEDIA .. "minimap_button_rim.svg", function(succeeded)
     entry.loaded = succeeded
     ApplyButtonRim(entry)
   end)

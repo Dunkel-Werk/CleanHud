@@ -38,7 +38,7 @@ local function ApplyButton(entry)
   entry.rim:SetVertexColor(CleanHud.GetBorderColor())
   entry.rim:SetShown(showRim)
   -- Gedrueckt-, Hover- und Aktiv-Markierung bleiben von Blizzard.
-  entry.button.NormalTexture:SetAlpha(showRim and 0 or 1)
+  CleanHud.SetRegionHidden(entry.button.NormalTexture, showRim)
 end
 
 -- Aussenrahmen und Trennstriche der Hauptleiste.
@@ -55,13 +55,10 @@ local function ApplyMainBar()
       ready = false
     end
   end
-  local alpha = ready and 0 or 1
-  if bar.BorderArt then
-    bar.BorderArt:SetAlpha(alpha)
-  end
+  CleanHud.SetRegionHidden(bar.BorderArt, ready)
   for _, pool in pairs({ bar.HorizontalDividersPool, bar.VerticalDividersPool }) do
     for divider in pool:EnumerateActive() do
-      divider:SetAlpha(alpha)
+      CleanHud.SetRegionHidden(divider, ready)
     end
   end
 end
@@ -71,7 +68,7 @@ local function AddButton(button)
     return
   end
   -- Unterste OVERLAY-Ebene: ueber dem Symbol, aber unter Texten und Markierungen.
-  local rim = CleanHud.ArcHud.CreateVectorLayer(button, -8)
+  local rim = CleanHud.Svg.CreateVectorLayer(button, -8)
   rim:SetAllPoints(button)
   local entry = { button = button, rim = rim, loaded = false }
   buttons[button] = entry
@@ -82,7 +79,7 @@ local function AddButton(button)
     end)
   end
   local file = button:GetWidth() < SMALL_BUTTON_WIDTH and "action_rim_small.svg" or "action_rim.svg"
-  CleanHud.ArcHud.SetSVGTexture(rim, SVG_MEDIA .. file, function(succeeded)
+  CleanHud.Svg.SetSVGTexture(rim, SVG_MEDIA .. file, function(succeeded)
     entry.loaded = succeeded
     ApplyButton(entry)
     ApplyMainBar()
@@ -123,9 +120,7 @@ local function ApplyDividers(container, showRim)
       line:SetVertexColor(red, green, blue)
       line:SetShown(showRim)
     end
-    if divider.BarDividerTexture then
-      divider.BarDividerTexture:SetAlpha(showRim and 0 or 1)
-    end
+    CleanHud.SetRegionHidden(divider.BarDividerTexture, showRim)
   end
 end
 
@@ -134,7 +129,7 @@ local function ApplyContainer(entry)
   local showRim = IsStatusBarsEnabled() and entry.loaded
   entry.rim:SetVertexColor(CleanHud.GetBorderColor())
   entry.rim:SetShown(showRim)
-  container.BarFrameTexture:SetAlpha(showRim and 0 or 1)
+  CleanHud.SetRegionHidden(container.BarFrameTexture, showRim)
   ApplyDividers(container, showRim)
 end
 
@@ -144,7 +139,7 @@ local function AddStatusBars()
   local manager = StatusTrackingBarManager
   for _, container in ipairs(manager and manager.barContainers or {}) do
     if not containers[container] and container.BarFrameTexture then
-      local rim = CleanHud.ArcHud.CreateVectorLayer(container, 0)
+      local rim = CleanHud.Svg.CreateVectorLayer(container, 0)
       rim:SetAllPoints(container)
       local entry = { container = container, rim = rim, loaded = false }
       containers[container] = entry
@@ -153,7 +148,7 @@ local function AddStatusBars()
           ApplyContainer(entry)
         end)
       end
-      CleanHud.ArcHud.SetSVGTexture(rim, SVG_MEDIA .. "status_rim.svg", function(succeeded)
+      CleanHud.Svg.SetSVGTexture(rim, SVG_MEDIA .. "status_rim.svg", function(succeeded)
         entry.loaded = succeeded
         ApplyContainer(entry)
       end)

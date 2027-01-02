@@ -11,7 +11,7 @@ The examples show the same HUD arrangement in all three styles. Portraits and le
 [*]Three display styles: slim vertical bars, split spheres, and radial arcs.
 [*]Base size and HUD scale adjustable with sliders, plus opacity in combat, with a target, and at rest.
 [*]Move unit groups, portraits, health values, and resource values independently, by entering values or with drag handles. Gold outlines and a continuous preview help while the Position tab is open.
-[*]Size, positions, and text alignment are stored separately for each style. A one-click reset restores the defaults of the active style.
+[*]Size, positions, and text alignment are stored separately for each style. A one-click reset restores the defaults of the active style, for a single unit or for all elements.
 [*]Optional health and resource values shown as numbers, percentages, or both, with adjustable text alignment.
 [*]Incoming direct heals shown behind the current health value.
 [*]Optional portraits, levels, context menu buttons, and native aura displays. Rare and elite units get a colored ring with a laurel wreath.
@@ -68,6 +68,34 @@ Portraits, levels, and value labels can be moved independently of the main unit 
 
 [heading]Changelog[/heading]
 [spoiler]
+[size=4][b]1.5.0[/b][/size]
+[b]Added[/b]
+[list]
+[*]If part of the addon fails to start, the remaining parts keep working. A window and a chat message name the affected features and offer the error text for copying. If the HUD itself does not start, the Blizzard frames stay visible.
+[*]"Reset" button in the Position tab that only resets the elements of the selected sub-tab.
+[*]"Reset colors" button in the Colors tab that restores the default colors.
+[*]"All" sub-tab in the Position tab with four buttons that move all elements together by a single step, or continuously while held down.
+[*]Shaded areas show where the buff and debuff rows appear while you position the HUD elements.
+[/list]
+
+[b]Changed[/b]
+[list]
+[*]Debuffs are no longer limited to 6: additional debuffs wrap into new rows of 6, and the target buffs move up to make room.
+[*]The previous reset button in the Position tab is now labeled "Reset all elements" and located in the new "All" sub-tab.
+[*]The options in the Elements and Values tabs are now grouped by player, pet, target, target of target, and focus.
+[*]The options in the Position tab are now grouped by element, such as health values, resource values, and portrait, with the X and Y fields side by side.
+[*]The options in the General tab are now grouped into HUD, default frames, chat and quest tracker, and thin borders.
+[*]The settings window is now wider and slightly lower.
+[*]Internal code cleanup: removed two unused settings and started splitting the HUD code into smaller files.
+[/list]
+
+[b]Fixed[/b]
+[list]
+[*]The menu buttons (+) stayed fully visible when the HUD was faded by its opacity settings or hidden because the player is dead.
+[*]The menu buttons (+) now follow immediately while a whole group is dragged, instead of jumping into place when it is dropped.
+[*]With thin borders, hidden minimap header borders, or resizable chat windows turned off, CleanHud could still undo changes made by other addons to these elements. It now only restores what it has changed itself.
+[/list]
+
 [size=4][b]1.4.1[/b][/size]
 [b]Added[/b]
 [list]
@@ -251,7 +279,7 @@ Die Beispiele zeigen dieselbe HUD-Anordnung in allen drei Formen. Portraits und 
 [*]Drei Darstellungsformen: schmale senkrechte Balken, geteilte Kugeln und Bögen.
 [*]Grundgröße und HUD-Skalierung per Schieberegler, dazu die Deckkraft im Kampf, mit Ziel und in Ruhe.
 [*]Einheiten-Gruppen, Portraits, Lebenswerte und Ressourcenwerte getrennt verschieben, per Zahleneingabe oder mit Ziehgriffen. Goldene Rahmen und eine durchgehende Vorschau helfen, solange der Tab „Position“ offen ist.
-[*]Größe, Positionen und Textausrichtung werden je Form gespeichert. Ein Klick stellt die Standardwerte der aktiven Form wieder her.
+[*]Größe, Positionen und Textausrichtung werden je Form gespeichert. Ein Klick stellt die Standardwerte der aktiven Form wieder her, für eine einzelne Einheit oder für alle Elemente.
 [*]Werte optional als Zahlen, Prozent oder beides anzeigen, mit wählbarer Textausrichtung.
 [*]Eingehende direkte Heilung erscheint hinter dem aktuellen Lebenswert.
 [*]Optionale Portraits, Stufen, Kontextmenüknöpfe und native Aura-Anzeigen. Seltene und Elite-Gegner erhalten einen farbigen Ring mit Lorbeerkranz.

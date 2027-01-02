@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.5.0
+
+### Added
+
+- If part of the addon fails to start, the remaining parts keep working. A window and a chat message name the affected features and offer the error text for copying. If the HUD itself does not start, the Blizzard frames stay visible.
+- "Reset" button in the Position tab that only resets the elements of the selected sub-tab.
+- "Reset colors" button in the Colors tab that restores the default colors.
+- "All" sub-tab in the Position tab with four buttons that move all elements together by a single step, or continuously while held down.
+- Shaded areas show where the buff and debuff rows appear while you position the HUD elements.
+
+### Changed
+
+- Debuffs are no longer limited to 6: additional debuffs wrap into new rows of 6, and the target buffs move up to make room.
+- The previous reset button in the Position tab is now labeled "Reset all elements" and located in the new "All" sub-tab.
+- The options in the Elements and Values tabs are now grouped by player, pet, target, target of target, and focus.
+- The options in the Position tab are now grouped by element, such as health values, resource values, and portrait, with the X and Y fields side by side.
+- The options in the General tab are now grouped into HUD, default frames, chat and quest tracker, and thin borders.
+- The settings window is now wider and slightly lower.
+- Internal code cleanup: removed two unused settings and started splitting the HUD code into smaller files.
+
+### Fixed
+
+- The menu buttons (+) stayed fully visible when the HUD was faded by its opacity settings or hidden because the player is dead.
+- The menu buttons (+) now follow immediately while a whole group is dragged, instead of jumping into place when it is dropped.
+- With thin borders, hidden minimap header borders, or resizable chat windows turned off, CleanHud could still undo changes made by other addons to these elements. It now only restores what it has changed itself.
+
 ## 1.4.1
 
 ### Added

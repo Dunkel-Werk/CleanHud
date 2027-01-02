@@ -13,11 +13,13 @@ local EDIT_BOX_INSETS = { 3, 6, 1, 6 }
 local EDIT_BOX_FILL_ALPHA = 0.6
 local GRIP_SIZE = 16
 -- Grenzen aus Blizzards FloatingChatFrameTemplate.
-local MIN_WIDTH, MIN_HEIGHT, BLIZZARD_MAX_SIZE = 250, 120, 800
+local MIN_WIDTH, MIN_HEIGHT = 250, 120
 
 -- Schluessel ist das Eingabefeld bzw. das Chatfenster.
 local borders = {}
 local grips = {}
+-- Groessengrenzen vor der Aenderung; nur diese Fenster werden wieder zurueckgesetzt.
+local originalBounds = {}
 local hooksInstalled = false
 local dragging = nil
 -- Groesse des Hauptfensters laut Bearbeitungsmodus.
@@ -128,13 +130,21 @@ end
 -- Zieht die Groessengrenze auf Bildschirmgroesse. Im Bearbeitungsmodus gilt fuer das
 -- Hauptfenster Blizzards Grenze, weil dessen Regler nur bis 800 reichen.
 local function ApplyResizeBounds(chat)
-  local minWidth, minHeight = chat:GetResizeBounds()
-  local maxWidth, maxHeight = BLIZZARD_MAX_SIZE, BLIZZARD_MAX_SIZE
-  if IsResizeEnabled() and not (editModeActive and chat == PrimaryChat()) then
-    maxWidth = math.max(maxWidth, UIParent:GetWidth())
-    maxHeight = math.max(maxHeight, UIParent:GetHeight())
+  local bounds = originalBounds[chat]
+  if not IsResizeEnabled() or editModeActive and chat == PrimaryChat() then
+    if bounds then
+      originalBounds[chat] = nil
+      chat:SetResizeBounds(bounds.minWidth, bounds.minHeight, bounds.maxWidth, bounds.maxHeight)
+    end
+    return
   end
-  chat:SetResizeBounds(minWidth, minHeight, maxWidth, maxHeight)
+  if not bounds then
+    local minWidth, minHeight, maxWidth, maxHeight = chat:GetResizeBounds()
+    bounds = { minWidth = minWidth, minHeight = minHeight, maxWidth = maxWidth, maxHeight = maxHeight }
+    originalBounds[chat] = bounds
+  end
+  chat:SetResizeBounds(bounds.minWidth, bounds.minHeight,
+    math.max(bounds.maxWidth or 0, UIParent:GetWidth()), math.max(bounds.maxHeight or 0, UIParent:GetHeight()))
 end
 
 -- Setzt die eigene Groesse des Hauptfensters oder stellt die des Bearbeitungsmodus her.

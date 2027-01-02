@@ -1,4 +1,4 @@
-# CleanHud 1.4.1
+# CleanHud 1.5.0
 
 Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanzeigen für Spieler, Begleiter, Ziel, Ziel des Ziels und Fokus als Balken, geteilte Kugeln oder Bögen.
 
@@ -18,7 +18,7 @@ Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanz
 - Ein Klick auf das Portrait von Begleiter, Ziel des Ziels oder Fokus visiert die Einheit an.
 - Der Fokus (`/focus`, löschen mit `/clearfocus`) erscheint nur, solange er gesetzt ist; mit Debuffs, aber ohne Buffs, Menüknopf und Bedrohung.
 - **+** unter dem Portrait von Spieler, Begleiter und Ziel öffnet das Kontextmenü, auch bei ausgeblendetem Portrait.
-- Auren: Buffs und Debuffs am Ziel, Debuffs an Spieler und Fokus. Die Debuffs sind je Einheit abschaltbar (Tab „Elemente“, Standard: an); die Debuffanzeige von Blizzard bleibt davon unberührt. Debuffs zeigen die Restzeit in Sekunden (`s`), ab 100 Sekunden in Minuten (`m`), sofern der Client `AuraButton:SetDurationText` unterstützt. Ist das Portrait von Spieler oder Ziel ausgeblendet, erscheinen dessen Debuffs über dem **+**; die Buffs am Ziel entfallen dann. Beim Fokus stehen sie dann an der Stelle des Portraits.
+- Auren: Buffs und Debuffs am Ziel, Debuffs an Spieler und Fokus. Die Debuffs sind je Einheit abschaltbar (Tab „Elemente“, Standard: an); die Debuffanzeige von Blizzard bleibt davon unberührt. Ab dem 7. Debuff wird nach oben in eine neue Reihe umgebrochen, die Buffs am Ziel (höchstens 6) weichen nach oben aus. Debuffs zeigen die Restzeit in Sekunden (`s`), ab 100 Sekunden in Minuten (`m`), sofern der Client `AuraButton:SetDurationText` unterstützt. Ist das Portrait von Spieler oder Ziel ausgeblendet, erscheinen dessen Debuffs über dem **+**; die Buffs am Ziel entfallen dann. Beim Fokus stehen sie dann an der Stelle des Portraits.
 - Bedrohung in Prozent am Ziel-Portrait, sobald ein angreifbares Ziel gewählt ist. Bei 100 % greift das Ziel den Spieler an; die Entfernung zum Ziel ist berücksichtigt. Gibt der Client den Wert nicht frei, bleibt die Anzeige ausgeblendet.
 
 ### Einstellungen
@@ -28,9 +28,13 @@ Anpassbares HUD für WoW: Forever (Interface `16001`): Lebens- und Ressourcenanz
 - Eine eigene Lebensfarbe schaltet die Rotfärbung bei niedrigem Leben ab.
 - Farbe von Rahmen und Skalenmarkierungen der Lebens- und Ressourcenanzeigen wählbar (Tab „Farben“, Standard: graue Rahmen, helle durchscheinende Markierungen), gemeinsam für alle Einheiten und Formen. Portraitrahmen bleiben unverändert.
 - Positionen je Einheit: Gruppe, Lebenswert, Ressourcenwert, Portrait und die Bedrohung des Ziels, per X/Y-Wert oder mit Ziehgriffen bei geöffnetem Einstellungsfenster. Stufe, Menüknopf und Auren folgen dem Portrait.
+- Unter-Tab „Alle“: vier Knöpfe verschieben alle Einheiten gemeinsam um 1 je Klick, gedrückt gehalten fortlaufend um 1 je 10 ms. Eine Einheit entspricht 1 in den Positionsfeldern, auf dem Bildschirm also mal Skalierung.
 - Textausrichtung von Lebens- und Ressourcenwert je Einheit getrennt wählbar (Tab „Position“): automatisch (Standard, nach Form und freiem Platz), links- oder rechtsbündig. Beim Umschalten kann der Text um einige Pixel springen.
 - Goldene Rahmen zeigen beim Positionieren die Ausdehnung: um jede Gruppe (ohne Auren) dauerhaft, um Portrait, Werte und Bedrohung bei Mauskontakt und beim Ziehen. Die Rahmenbreite der Werte ist ein Richtwert, da geschützte Texte nicht messbar sind.
-- **Zurücksetzen** im Tab „Position“ betrifft nur die aktive Form: Standardgröße, X-Werte Spieler −75, Begleiter −175, Ziel 75, Ziel des Ziels 175 (Bögen: 50), Fokus 215 (Bögen: 90) bei Y 120; alle übrigen Versätze 0, Textausrichtung automatisch.
+- Schattierte Flächen zeigen zusammen mit den Ziehgriffen die Lage der eingeschalteten Buff- (grün) und Debuff-Leisten (rot), je eine volle Reihe mit 6 Symbolen. Sie folgen dem Portrait und sind nicht einzeln verschiebbar. Echte Auren bleiben darüber sichtbar; ohne Debuffs am Ziel stehen dessen Buffs auf der Debuff-Fläche.
+- **Zurücksetzen** im Tab „Position“ setzt Positionen und Textausrichtung der Elemente des gewählten Unter-Tabs zurück, **Alle Elemente zurücksetzen** im Unter-Tab „Alle“ die aller Einheiten und die Größe. Beides gilt nur für die aktive Form.
+- **Farben zurücksetzen** im Tab „Farben“ schaltet alle eigenen Farben ab (Leben, Ressourcen, HUD-Rahmen, schmale Rahmen) und stellt die Standardfarben wieder her.
+- Standardwerte: Größe 150, X-Werte Spieler −75, Begleiter −175, Ziel 75, Ziel des Ziels 175 (Bögen: 50), Fokus 215 (Bögen: 90) bei Y 120; alle übrigen Versätze 0, Textausrichtung automatisch.
 - Im Tab „Position“ zeigt das HUD durchgehend feste Vorschauwerte im eingestellten Format (Zahl, Prozent, beides oder aus), **auch im Kampf**. Ohne passende Einheit dient das Spielerportrait als Platzhalter; ausgeblendete Elemente bleiben ausgeblendet.
 - Oberfläche auf Deutsch und Englisch.
 
@@ -66,6 +70,9 @@ Die Einstellungen öffnen sich auch über die Minimap-Schaltfläche und schließ
 
 ## Fehlersuche
 
+- Startfehler: Scheitert ein Modul, starten die übrigen trotzdem. Ein Fenster nach dem Login und eine rote Chatzeile nennen die betroffenen Bereiche; der Fehlertext ist kopierbar und geht auch an WoWs Fehlerbehandlung (z. B. BugSack). **Startfehler anzeigen** im Einstellungsfenster öffnet den Bericht erneut.
+- Startet das HUD selbst nicht, blendet CleanHud keine Blizzard-Fenster aus.
+- Nicht erfasst sind Fehler nach dem Start; sie laufen nur über WoWs Fehlerbehandlung.
 - Debug-Modus im Tab „Erweitert“: meldet unter anderem geladene SVG- und PNG-Dateien im Chat. **Debug-Ausgabe kopieren** öffnet bis zu 500 Meldungen zum Kopieren mit **Strg+C**.
 - Schlägt eine SVG-Datei fehl, folgen bis zu drei weitere Versuche; danach bleibt das Element leer.
 - Neue Dateien in `media/` erkennt der Client eventuell erst nach einem Neustart.
@@ -74,7 +81,8 @@ Die Einstellungen öffnen sich auch über die Minimap-Schaltfläche und schließ
 
 - HUD-Elemente sind SVG-Dateien, Logos und Minimap-Hintergrund PNG-Dateien. PNG braucht Zweierpotenz-Maße und im Pfad die Endung `.png`.
 - Vom Addon nicht genutzte Bilder (z. B. Projektbild, Screenshots) liegen mit den Beschreibungen für CurseForge und Nexus Mods in `Publishing/` statt in `media/`.
-- `Create-Zip.bat` startet `Create-Zip.ps1` und packt nur die dort in `$includePatterns` aufgeführten Dateien. Neue Ordner oder Dateitypen dort ergänzen, sonst fehlen sie im ZIP.
+- `Create-Zip.bat` startet `Create-Zip.ps1` und packt nur die dort in `$includePatterns` aufgeführten Dateien. Neue Ordner oder Dateitypen dort und in `Copy-Addon.bat` ergänzen, sonst fehlen sie.
+- `Copy-Addon.bat` kopiert dieselben Dateien in den AddOns-Ordner (Ziel: `TARGET` im Skript oder erster Parameter) und überschreibt sie dort; gelöscht wird nichts.
 - Rahmen (`*_rim*.svg`) und Skalenmarkierungen (`*_marks*.svg`) sind weiß und werden per Lua eingefärbt; sie liegen getrennt, weil ihre Standardfarben verschieden sind.
 - Rahmen, Markierungen, Glanz und Lorbeerkranz nutzen `VectorGraphics` (Bildschirmauflösung), ersatzweise normale SVG-Texturen. `VectorGraphics` kann nicht radial füllen; der Rahmen verdeckt deshalb die gröberen Kanten der Füllung.
 - Der SVG-Parser des Clients unterstützt nur einen Teil von SVG 1.1:

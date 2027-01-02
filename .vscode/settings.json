@@ -65,6 +65,7 @@
         "AddonCompartmentFrame",
         "GameTimeFrame",
         "PlayerFrame",
-        "UISpecialFrames"
+        "UISpecialFrames",
+        "ReloadUI"
     ]
 }

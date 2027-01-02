@@ -1,9 +1,4 @@
 - Dünner Rahmen auch für Rucksäcke und Taschen
-- Startschutz: Module beim Start einzeln absichern (Core.lua, OnInitialize/OnLogin)
-  - Hinweisfenster nach dem Login (de/en): betroffener Bereich, kopierbarer Fehlertext mit Version, mehrere Fehler gesammelt
-  - Zusätzlich rote Chatzeile; Fehler an WoWs Fehlerbehandlung weiterreichen (BugSack)
-  - Blizzard-Fenster nicht ausblenden, wenn das HUD nicht gestartet ist
-  - Fehlgeschlagene Module als "nicht gestartet" markieren; andere Module und Einstellungen berücksichtigen das
 - Leistungsoptimierung HUD-Aktualisierung (Modules/ArcHud.lua)
   - Vorher/nachher messen; ohne spürbaren Gewinn nicht übernehmen
   - Zuerst Sicherheitsnetz: etwa jede Sekunde alle sichtbaren Einheiten vollständig aktualisieren, falls ein Ereignis ausbleibt

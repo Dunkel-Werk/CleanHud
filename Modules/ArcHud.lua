@@ -19,6 +19,17 @@
 local module = {}
 local L = CleanHud.L
 
+-- Standardwerte und SVG-Hilfen liegen in eigenen Dateien; fehlt eine davon, bricht das Laden hier
+-- ab und der Startschutz in Core.lua meldet das HUD als nicht gestartet.
+local defaults = CleanHud.ArcHudDefaults.Values
+local GetDB = CleanHud.ArcHudDefaults.GetDB
+local EnsureDefaults = CleanHud.ArcHudDefaults.EnsureDefaults
+local SetSVGTexture = CleanHud.Svg.SetSVGTexture
+local SetStatusBarSVG = CleanHud.Svg.SetStatusBarSVG
+local SetStatusBarVertexColor = CleanHud.Svg.SetStatusBarVertexColor
+local CreateBarClip = CleanHud.Svg.CreateBarClip
+local CreateVectorLayer = CleanHud.Svg.CreateVectorLayer
+
 local SVG_MEDIA = "Interface/AddOns/CleanHud/media/"
 local PORTRAIT_RING_SVG = SVG_MEDIA .. "portrait_ring.svg"
 local TEXTURE_SIZE = 256
@@ -36,7 +47,9 @@ local BAR_TEXT_GAP = 3
 -- Um diese Breite wird auch der Ankerpunkt bei abweichender Textausrichtung versetzt.
 local OUTLINE_PADDING, OUTLINE_VALUE_WIDTH = 3, 36
 local TEXT_STACK_LINE_HEIGHT, TEXT_STACK_GAP = 11, 3
-local AURA_ICON_SIZE, AURA_ICON_GAP, AURA_ICON_LIMIT = 18, 1, 6
+local AURA_ICON_SIZE, AURA_ICON_GAP, AURA_ICONS_PER_LINE = 18, 1, 6
+-- Breite einer vollen Reihe; der Client bricht erst um, wenn sie ueberschritten wird.
+local AURA_LINE_WIDTH = AURA_ICONS_PER_LINE * (AURA_ICON_SIZE + AURA_ICON_GAP) - AURA_ICON_GAP
 local MENU_BUTTON_SIZE = 14
 
 local POWER_COLORS = {
@@ -63,142 +76,6 @@ local MARKS_ALPHA = 0.45
 
 local EMPTY_AT_REST = { RAGE = true, RUNIC_POWER = true }
 
--- Vier Bogenpositionen (links aussen/innen, rechts innen/aussen), Reihenfolge konfigurierbar.
-local ARC_SLOTS = { { "left", "outer" }, { "left", "inner" }, { "right", "inner" }, { "right", "outer" } }
-local ARC_KEYS = { "myPower", "myHealth", "targetHealth", "targetPower" }
-
-local defaults = {
-  dbVersion = 14,
-  enabled = true,
-  scale = 1.5,
-  size = 150,
-  -- Individuelle Verschiebungen der Arc-Gruppen (relativ zum Hauptframe,
-  -- justierbar per Slidern im Optionen-Bereich "Position der Gruppen").
-  playerOffsetX = -75,
-  playerOffsetY = 0,
-  playerValuesOffsetX = 0,
-  playerValuesOffsetY = 0,
-  playerHealthValuesOffsetX = 0,
-  playerHealthValuesOffsetY = 0,
-  playerPowerValuesOffsetX = 0,
-  playerPowerValuesOffsetY = 0,
-  playerPortraitOffsetX = 0,
-  playerPortraitOffsetY = 0,
-  petOffsetX = -175,
-  petOffsetY = 0,
-  petValuesOffsetX = 0,
-  petValuesOffsetY = 0,
-  petHealthValuesOffsetX = 0,
-  petHealthValuesOffsetY = 0,
-  petPowerValuesOffsetX = 0,
-  petPowerValuesOffsetY = 0,
-  petPortraitOffsetX = 0,
-  petPortraitOffsetY = 0,
-  targetOffsetX = 75,
-  targetOffsetY = 0,
-  targetValuesOffsetX = 0,
-  targetValuesOffsetY = 0,
-  targetHealthValuesOffsetX = 0,
-  targetHealthValuesOffsetY = 0,
-  targetPowerValuesOffsetX = 0,
-  targetPowerValuesOffsetY = 0,
-  targetPortraitOffsetX = 0,
-  targetPortraitOffsetY = 0,
-  targetThreatOffsetX = 0,
-  targetThreatOffsetY = 0,
-  totOffsetX = 175,
-  totOffsetY = 0,
-  totValuesOffsetX = 0,
-  totValuesOffsetY = 0,
-  totHealthValuesOffsetX = 0,
-  totHealthValuesOffsetY = 0,
-  totPowerValuesOffsetX = 0,
-  totPowerValuesOffsetY = 0,
-  totPortraitOffsetX = 0,
-  totPortraitOffsetY = 0,
-  -- Ueber dem Ziel des Ziels; weiter rechts, damit die Auren des Ziels frei bleiben.
-  focusOffsetX = 215,
-  focusOffsetY = 120,
-  focusValuesOffsetX = 0,
-  focusValuesOffsetY = 0,
-  focusHealthValuesOffsetX = 0,
-  focusHealthValuesOffsetY = 0,
-  focusPowerValuesOffsetX = 0,
-  focusPowerValuesOffsetY = 0,
-  focusPortraitOffsetX = 0,
-  focusPortraitOffsetY = 0,
-  arcOrder = table.concat(ARC_KEYS, ","),
-  alphaCombat = 1,
-  alphaTarget = 1,
-  alphaRest = 1,
-  useHealthColor = false,
-  healthColor = { r = 0.36, g = 0.79, b = 0.43 },
-  usePowerColor = false,
-  powerColor = { r = 0.24, g = 0.52, b = 1 },
-  useFrameColor = false,
-  frameColor = { r = 0.502, g = 0.490, b = 0.439 },
-  showPlayerPortrait = true,
-  showPlayerLevel = true,
-  showPlayerDebuffs = true,
-  fadeAtRest = false,
-  idleAlpha = 0.45,
-  textPlayerHealth = "percent",
-  textPlayerPower = "value",
-  textPetHealth = "percent",
-  textPetPower = "value",
-  textTargetHealth = "percent",
-  textTargetPower = "value",
-  showPet = true,
-  showPetPortrait = true,
-  showPetLevel = true,
-  showTarget = true,
-  showTargetPortrait = true,
-  showTargetLevel = true,
-  showTargetDebuffs = true,
-  showTargetTarget = true,
-  showTargetTargetPortrait = true,
-  showTargetTargetLevel = true,
-  textTotHealth = "none",
-  textTotPower = "none",
-  showFocus = true,
-  showFocusPortrait = true,
-  showFocusLevel = true,
-  showFocusDebuffs = true,
-  textFocusHealth = "none",
-  textFocusPower = "none",
-  -- Textausrichtung der Werte: "auto", "left" oder "right"; wird je Form gespeichert.
-  playerHealthAlign = "auto",
-  playerPowerAlign = "auto",
-  petHealthAlign = "auto",
-  petPowerAlign = "auto",
-  targetHealthAlign = "auto",
-  targetPowerAlign = "auto",
-  totHealthAlign = "auto",
-  totPowerAlign = "auto",
-  focusHealthAlign = "auto",
-  focusPowerAlign = "auto",
-  fillMode = "vertical",
-  fillFeather = 0,
-  -- Kalibrierung passend zur Geometrie der Bogen-SVGs (Union Track+Fill plus eps):
-  -- so fuellt 100 % den Rillenkanal bis in beide Enden. Zu viel Fenstergroesse
-  -- ist unkritisch, die Texturtransparenz maskiert den Ueberschuss.
-  calibration = {
-    left = { start = 0.0783, finish = 0.6565, reverse = false },
-    right = { start = 0.9217, finish = 0.6565, reverse = true },
-  },
-  -- Gemerkte Layouts der gerade nicht aktiven Formen, Schluessel ist der Fuellmodus.
-  layouts = {},
-}
-
--- Abweichungen vom Standardlayout (Groesse und Versaetze aus defaults) je Form.
-local SHAPE_LAYOUTS = {
-  vertical = {},
-  sphere = {},
-  -- Bei Boegen rueckt ApplySettings Ziel des Ziels und Fokus bereits neben die Zielboegen
-  -- (totX); die allgemeinen Versaetze kaemen sonst noch einmal hinzu.
-  radial = { totOffsetX = 50, focusOffsetX = 90 },
-}
-
 -- UI-Referenzen bleiben lokal und werden nicht global sichtbar.
 local frame = nil
 local groups = {}
@@ -215,176 +92,6 @@ local previewMode = false
 local dragEntries = {}
 local issecretvalue = issecretvalue or function()
   return false
-end
-
----Liefert den Modul-DB-Zweig.
-local function GetDB()
-  return CleanHudDB.arcs
-end
-
--- Standardlayout einer Form: Groesse, alle Positionsversaetze und Textausrichtungen.
-local function DefaultLayout(mode)
-  local overrides = SHAPE_LAYOUTS[mode] or {}
-  local layout = {}
-  for key, value in pairs(defaults) do
-    if key == "size" or key:find("Offset[XY]$") or key:find("Align$") then
-      layout[key] = overrides[key] or value
-    end
-  end
-  return layout
-end
-
----Wechselt die Form. Das Layout der bisherigen Form wird gemerkt; die neue Form
----erhaelt ihr gemerktes Layout oder beim ersten Mal ihr Standardlayout.
----@param mode string "vertical", "sphere" oder "radial"
-function module:SetFillMode(mode)
-  local db = GetDB()
-  local oldMode = db.fillMode == "linear" and "vertical" or db.fillMode
-  db.fillMode = mode
-  if oldMode ~= mode then
-    local saved = db.layouts[mode] or {}
-    local previous = {}
-    for key, value in pairs(DefaultLayout(mode)) do
-      previous[key] = db[key]
-      db[key] = saved[key] or value
-    end
-    db.layouts[oldMode] = previous
-    -- Das aktive Layout steht nur direkt in der DB, nicht doppelt.
-    db.layouts[mode] = nil
-  end
-end
-
----Setzt Groesse und Positionen der aktiven Form auf deren Standard zurueck.
-function module:ResetLayout()
-  local db = GetDB()
-  local mode = db.fillMode == "linear" and "vertical" or db.fillMode
-  for key, value in pairs(DefaultLayout(mode)) do
-    db[key] = value
-  end
-end
-
--- Ergaenzt fehlende Standardwerte in CleanHudDB.arcs.
-local function EnsureDefaults()
-  -- Neue Datenbank (Erststart oder Reset): Migrationen ueberspringen, sie wuerden
-  -- sonst alte Standardwerte eintragen, bevor die aktuellen ergaenzt werden.
-  CleanHudDB.arcs = CleanHudDB.arcs or { dbVersion = defaults.dbVersion }
-  local db = CleanHudDB.arcs
-  local oldVersion = db.dbVersion or 1
-  if db.fillMode == "triangle" then
-    db.fillMode = "vertical"
-  end
-  -- Migration: eigenes Spieler-Portrait ist seit DB-Version 2 Standard an.
-  -- Muss VOR dem Merge laufen, sonst deckt der neue Default-Key die Migration.
-  if oldVersion < 2 then
-    db.showPlayerPortrait = true
-  end
-  -- Migration: globale Verschiebungen in die vier unabhaengigen Gruppen uebernehmen.
-  -- Der globale Bogenabstand wird entfernt; gespeicherte Layouts behalten ihre Position.
-  if oldVersion < 3 then
-    local offsetX = tonumber(db.offsetX) or 0
-    local offsetY = tonumber(db.offsetY) or 0
-    for _, prefix in ipairs({ "player", "pet", "target", "tot" }) do
-      local xKey, yKey = prefix .. "OffsetX", prefix .. "OffsetY"
-      db[xKey] = (tonumber(db[xKey]) or 0) + offsetX
-      db[yKey] = (tonumber(db[yKey]) or 0) + offsetY
-    end
-    db.offsetX, db.offsetY, db.arcGap = nil, nil, nil
-  end
-  -- Groessere Grunddarstellung: gespeicherte Groesse und Skalierung jeweils verdreifachen.
-  if oldVersion < 4 then
-    db.size = (tonumber(db.size) or 300) * 3
-    db.scale = (tonumber(db.scale) or 1) * 3
-  end
-  if oldVersion < 7 then
-    local savedSize = tonumber(db.size) or 250
-    local savedScale = tonumber(db.scale) or 1
-    if savedSize == 900 and savedScale == 3 then
-      savedSize, savedScale = 250, 1
-    end
-    db.size = math.max(100, math.min(500, savedSize))
-    db.scale = math.max(1, math.min(5, savedScale))
-  end
-  if oldVersion < 8 then
-    for key, value in pairs({
-      playerOffsetX = -100,
-      petOffsetX = -150,
-      targetOffsetX = 50,
-      totOffsetX = 150,
-    }) do
-      if tonumber(db[key]) == 0 then db[key] = value end
-    end
-  end
-  if oldVersion < 9 then
-    if tonumber(db.playerOffsetX) == -100 then db.playerOffsetX = -75 end
-    if tonumber(db.targetOffsetX) == 50 then db.targetOffsetX = 75 end
-  end
-  if oldVersion < 10 then
-    if tonumber(db.petOffsetX) == -150 then db.petOffsetX = -175 end
-    if tonumber(db.totOffsetX) == 150 then db.totOffsetX = 175 end
-  end
-  if oldVersion < 11 and tonumber(db.totOffsetX) == 175 then
-    db.totOffsetX = 275
-  end
-  if oldVersion < 12 and tonumber(db.totOffsetX) == 275 then
-    db.totOffsetX = 175
-  end
-  -- Boegen: alten Standardabstand des Ziels des Ziels ersetzen, eigene Werte behalten.
-  if oldVersion < 13 then
-    local radialLayout = db.fillMode == "radial" and db or db.layouts and db.layouts.radial
-    if radialLayout and tonumber(radialLayout.totOffsetX) == 175 then
-      radialLayout.totOffsetX = SHAPE_LAYOUTS.radial.totOffsetX
-    end
-  end
-  -- Neuer Fokus: in vorhandenen Layouts ueber das evtl. verschobene Ziel des Ziels setzen.
-  if oldVersion < 14 then
-    local function PlaceFocus(layout)
-      local size = tonumber(layout.size) or defaults.size
-      layout.focusOffsetX = (tonumber(layout.totOffsetX) or defaults.totOffsetX) + 40
-      -- Hoehe von Anzeige und Portrait; ergibt bei Standardgroesse den Standardversatz 120.
-      layout.focusOffsetY = (tonumber(layout.totOffsetY) or defaults.totOffsetY)
-        + math.floor(size * 0.62 * TOT_SCALE + 69)
-    end
-    PlaceFocus(db)
-    for _, layout in pairs(db.layouts or {}) do
-      PlaceFocus(layout)
-    end
-  end
-  local function Merge(target, defs)
-    for key, value in pairs(defs) do
-      if type(value) == "table" then
-        if type(target[key]) ~= "table" then
-          target[key] = {}
-        end
-        Merge(target[key], value)
-      elseif target[key] == nil then
-        target[key] = value
-      end
-    end
-  end
-  Merge(CleanHudDB.arcs, defaults)
-  -- Migration: gespeicherte Altkalibrierung (0.09/0.68 bzw. 0.91/0.68) durch die
-  -- aus den Texturen gemessenen Werte ersetzen, damit 100 % den Kanal voll fuellen.
-  local cal = CleanHudDB.arcs.calibration
-  local left, right = cal.left, cal.right
-  if type(left) == "table" and left.start == 0.09 and left.finish == 0.68 and left.reverse == false then
-    left.start, left.finish = 0.0783, 0.6565
-  end
-  if type(right) == "table" and right.start == 0.91 and right.finish == 0.68 and right.reverse == true then
-    right.start, right.finish = 0.9217, 0.6565
-  end
-  -- Ungueltige Werte aus frueheren Slash-Befehlen auf den Standard zuruecksetzen.
-  for side, sideDefaults in pairs(defaults.calibration) do
-    for _, key in ipairs({ "start", "finish" }) do
-      local value = cal[side][key]
-      if type(value) ~= "number" or not (value >= 0 and value <= 1) then
-        cal[side][key] = sideDefaults[key]
-      end
-    end
-    if type(cal[side].reverse) ~= "boolean" then
-      cal[side].reverse = sideDefaults.reverse
-    end
-  end
-  db.dbVersion = defaults.dbVersion
 end
 
 local curves = {}
@@ -421,121 +128,6 @@ local function Alpha(colorResult)
   local _, _, _, a = colorResult:GetRGBA()
   return a
 end
-
-local SVG_RETRY_DELAYS = { 0.15, 0.5, 1.25 }
-
-local function LoadSVGTexture(texture, path)
-  local svgSetMethod = texture and texture.SetSVG
-  if not svgSetMethod then
-    return false
-  end
-  local ok, success = pcall(svgSetMethod, texture, path)
-  return ok and success == true
-end
-
-local function SetSVGTexture(texture, path, onComplete)
-  if not texture or not texture.SetSVG then
-    CleanHud.DebugAsset("SVG", path, false)
-    if onComplete then onComplete(false) end
-    return false
-  end
-  local generation = (texture.svgLoadGeneration or 0) + 1
-  texture.svgLoadGeneration = generation
-  local retries = 0
-  local succeeded = LoadSVGTexture(texture, path)
-  CleanHud.DebugAsset("SVG", path, succeeded)
-  if succeeded then
-    if onComplete then onComplete(true) end
-    return true
-  end
-
-  local function Retry()
-    if texture.svgLoadGeneration ~= generation then
-      return
-    end
-    local retrySucceeded = LoadSVGTexture(texture, path)
-    CleanHud.DebugAsset("SVG", path, retrySucceeded)
-    if retrySucceeded then
-      if onComplete then onComplete(true) end
-      return
-    end
-    retries = retries + 1
-    local delay = SVG_RETRY_DELAYS[retries]
-    if delay and C_Timer and C_Timer.After then
-      C_Timer.After(delay, Retry)
-    elseif onComplete then
-      onComplete(false)
-    end
-  end
-
-  if C_Timer and C_Timer.After then
-    retries = 1
-    C_Timer.After(SVG_RETRY_DELAYS[retries], Retry)
-  elseif onComplete then
-    onComplete(false)
-  end
-  return succeeded
-end
-
--- Ausschnittrahmen fuer Balken und Kugeln: die SVG behaelt immer ihre volle Groesse,
--- sichtbar ist nur der Teil bis zum Fuellstand der StatusBar.
-local function CreateBarClip(statusBar, arc)
-  local clip = CreateFrame("Frame", nil, statusBar)
-  clip:SetClipsChildren(true)
-  clip:EnableMouse(false)
-  clip:Hide()
-  clip.texture = clip:CreateTexture(nil, "ARTWORK")
-  clip.texture:SetAllPoints(arc)
-  statusBar.clip = clip
-end
-
--- Setzt die SVG-Fuellung einer StatusBar (Balken und Kugeln). Die StatusBar verarbeitet
--- die (evtl. geschuetzten) Werte selbst; ihre unsichtbare Fuelltextur gibt nur
--- die Oberkante des Ausschnitts vor, in Lua wird nichts berechnet.
-local function SetStatusBarSVG(statusBar, path)
-  local clip = statusBar.clip
-  statusBar.svgTexture = nil
-  statusBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-  statusBar:SetOrientation("VERTICAL")
-  local fill = statusBar:GetStatusBarTexture()
-  fill:SetAlpha(0)
-  clip:ClearAllPoints()
-  clip:SetPoint("BOTTOMLEFT", statusBar, "BOTTOMLEFT")
-  clip:SetPoint("TOPRIGHT", fill, "TOPRIGHT")
-  SetSVGTexture(clip.texture, path)
-  statusBar.clippedTexture = clip.texture
-  clip:Show()
-end
-
-local function SetStatusBarVertexColor(statusBar, red, green, blue, alpha)
-  local texture = statusBar.svgTexture or statusBar.clippedTexture
-  if not texture then
-    return false
-  end
-  texture:SetVertexColor(red, green, blue, alpha)
-  return true
-end
-
--- Vektorebene fuer Rahmen, Marken, Glanz und Lorbeerkranz. VectorGraphics zeichnet
--- direkt in Bildschirmaufloesung, kann aber nicht radial fuellen; deshalb liegt der
--- Rahmen darin und verdeckt die groeberen Kanten von Hintergrund und Fuellung.
--- Fehlt die API, dient eine normale Textur als Ersatz.
-local function CreateVectorLayer(parent, subLevel)
-  local layer
-  if parent.CreateVectorGraphics then
-    local ok, result = pcall(parent.CreateVectorGraphics, parent, nil, "OVERLAY", nil, subLevel)
-    if ok and result and result.SetVertexColor then
-      layer = result
-    end
-  end
-  layer = layer or parent:CreateTexture(nil, "OVERLAY", nil, subLevel)
-  layer:Hide()
-  return layer
-end
-
--- Auch vom Minimap-Rahmen genutzt.
-module.SetSVGTexture = SetSVGTexture
-module.CreateVectorLayer = CreateVectorLayer
 
 -- Ein Arc: Bogen-SVGs fuellen radial, Balken- und Kugel-SVGs ueber einen
 -- Ausschnittrahmen.
@@ -1101,10 +693,17 @@ local function CreateAuraContainer(holder, unit, filter, key, y, parent)
   if container.SetFlowLayoutPadding then
     container:SetFlowLayoutPadding(0, 0, 0, 0)
   end
+  -- Debuffs brechen nach einer vollen Reihe nach oben um. Buffs und Clients ohne
+  -- Umbruch bleiben auf eine Reihe begrenzt.
+  local maxIcons = AURA_ICONS_PER_LINE
+  if key == "debuffs" and container.SetFlowLayoutMaximumLineSize then
+    container:SetFlowLayoutMaximumLineSize(AURA_LINE_WIDTH)
+    maxIcons = math.huge
+  end
   container:ClearAllPoints()
   container:SetPoint("BOTTOM", holder, "TOP", 0, y)
   container:AddAuraGroup(key, filter, {
-    maxFrameCount = AURA_ICON_LIMIT,
+    maxFrameCount = maxIcons,
     sortMethod = AuraContainerSortMethod.Default,
     sortDirection = AuraContainerSortDirection.Normal,
     layout = {
@@ -1195,21 +794,26 @@ module.UpdateAuras = UpdateAuras
 -- Debuffs ueber dem Portrait oder, wenn es ausgeblendet ist, ueber dem Menueknopf; dieser
 -- sitzt dann in der Portraitmitte (siehe PlaceMenuButton). Der Fokus hat keinen Menueknopf,
 -- seine Debuffs ruecken ohne Portrait an dessen Stelle.
-local function PlaceDebuffs(holder, portraitVisible, hasMenuButton)
-  local container = holder and holder.auras.debuffs
-  if not container then
-    return
-  end
-  container:ClearAllPoints()
+local function AnchorDebuffs(region, holder, portraitVisible, hasMenuButton)
+  region:ClearAllPoints()
   if portraitVisible then
-    container:SetPoint("BOTTOM", holder, "TOP", 0, 0)
+    region:SetPoint("BOTTOM", holder, "TOP", 0, 0)
   else
-    container:SetPoint("BOTTOM", holder, "CENTER", 0,
+    region:SetPoint("BOTTOM", holder, "CENTER", 0,
       hasMenuButton and MENU_BUTTON_SIZE / 2 + 2 or -AURA_ICON_SIZE / 2)
   end
 end
 
--- Buffs des Ziels ueber der Debuff-Reihe; ohne Debuffs ruecken sie direkt ans Portrait.
+local function PlaceDebuffs(holder, portraitVisible, hasMenuButton)
+  local container = holder and holder.auras.debuffs
+  if container then
+    AnchorDebuffs(container, holder, portraitVisible, hasMenuButton)
+  end
+end
+
+-- Buffs des Ziels ueber den Debuffs; ohne Debuffs ruecken sie ans Portrait. Der Client passt
+-- die Hoehe des Debuff-Containers an dessen Reihen an. Durch die Verankerung folgen die Buffs
+-- auch im Kampf, ohne dass die geschuetzte Groesse oder Anzahl ausgelesen wird.
 local function PlaceTargetBuffs()
   local holder = portraits.target
   local container = holder and holder.auras.buffs
@@ -1217,8 +821,12 @@ local function PlaceTargetBuffs()
     return
   end
   container:ClearAllPoints()
-  container:SetPoint("BOTTOM", holder, "TOP", 0,
-    GetDB().showTargetDebuffs and AURA_ICON_SIZE + AURA_ICON_GAP or 0)
+  local debuffs = holder.auras.debuffs
+  if debuffs and GetDB().showTargetDebuffs then
+    container:SetPoint("BOTTOM", debuffs, "TOP", 0, AURA_ICON_GAP)
+  else
+    container:SetPoint("BOTTOM", holder, "TOP", 0, 0)
+  end
 end
 
 -- Liest die Auren nach einem Wechsel von Ziel oder Fokus neu ein.
@@ -1342,6 +950,18 @@ local function CreateUnitClick(unit)
   button:SetScript("OnLeave", function() GameTooltip:Hide() end)
   clicks[unit] = button
   return button
+end
+
+-- Die Menueknoepfe haengen nicht am HUD (siehe PlaceSecureButton) und erben dessen Deckkraft
+-- nicht. Die Deckkraft geschuetzter Knoepfe darf auch im Kampf geaendert werden.
+local function SyncMenuButtonAlpha()
+  if not frame then
+    return
+  end
+  for unit, button in pairs(menuButtons) do
+    local group = groups[unit]
+    button:SetAlpha(group:IsShown() and frame:GetAlpha() * group:GetAlpha() or 0)
+  end
 end
 
 local function CreateMenuButton(unit)
@@ -1724,6 +1344,12 @@ local function UpdateDragPosition(entry, cursorX, cursorY)
   else
     entry.group:ClearAllPoints()
     entry.group:SetPoint("CENTER", frame, "CENTER", drag.currentX, drag.currentY)
+    -- Klickflaeche und Menueknopf haengen nicht an der Gruppe und muessen eigens folgen.
+    for unit, layout in pairs(portraitLayouts) do
+      if layout.holder:GetParent() == entry.group then
+        UpdatePortraitCluster(unit)
+      end
+    end
   end
   if CleanHud.Options and CleanHud.Options.RefreshPositionInputs then
     CleanHud.Options:RefreshPositionInputs()
@@ -1983,7 +1609,57 @@ local function CreateDragHandle(label, group, xKey, yKey, visibleKey, isValues, 
   dragEntries[#dragEntries + 1] = entry
 end
 
+-- Schattierte Flaeche in der Groesse einer vollen Aura-Reihe als Platzhalter beim Positionieren.
+local function CreateAuraArea(holder, label, r, g, b)
+  local area = CreateFrame("Frame", nil, frame)
+  area:SetSize(AURA_LINE_WIDTH, AURA_ICON_SIZE)
+  -- Unter den echten Auren (siehe CreateAuraContainer), damit diese lesbar bleiben.
+  area:SetFrameLevel(holder:GetFrameLevel())
+  area:EnableMouse(false)
+  -- Wie die Ziehgriffe unabhaengig von der Situationsdeckkraft des HUDs.
+  if area.SetIgnoreParentAlpha then
+    area:SetIgnoreParentAlpha(true)
+  end
+  local shade = area:CreateTexture(nil, "BACKGROUND")
+  shade:SetAllPoints(area)
+  shade:SetTexture("Interface\\Buttons\\WHITE8X8")
+  shade:SetVertexColor(r, g, b, 0.4)
+  local text = area:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  text:SetPoint("CENTER")
+  text:SetText(label)
+  text:SetTextColor(1, 1, 1, 0.9)
+  return area
+end
+
+-- Zeigt die Platzhalter der Aura-Reihen, solange die Ziehgriffe sichtbar sind. Verankert wird
+-- am Portrait und nicht an den Aura-Containern, deren Groesse geschuetzt ist.
+local function PlaceAuraAreas()
+  local db = GetDB()
+  for _, entry in ipairs({
+    { holder = portraits.player, debuffs = db.showPlayerDebuffs, portrait = db.showPlayerPortrait, menu = true },
+    { holder = portraits.target, debuffs = db.showTarget and db.showTargetDebuffs, portrait = db.showTargetPortrait,
+      menu = true, buffs = db.showTarget and db.showTargetPortrait },
+    { holder = portraits.focus, debuffs = db.showFocus and db.showFocusDebuffs, portrait = db.showFocusPortrait },
+  }) do
+    local holder = entry.holder
+    local showDebuffs = editMode and entry.debuffs == true
+    local showBuffs = editMode and entry.buffs == true
+    if showDebuffs then
+      holder.debuffArea = holder.debuffArea or CreateAuraArea(holder, L("area_debuffs"), 0.7, 0.12, 0.12)
+      AnchorDebuffs(holder.debuffArea, holder, entry.portrait, entry.menu)
+    end
+    if showBuffs then
+      holder.buffArea = holder.buffArea or CreateAuraArea(holder, L("area_buffs"), 0.12, 0.5, 0.2)
+      holder.buffArea:ClearAllPoints()
+      holder.buffArea:SetPoint("BOTTOM", holder, "TOP", 0, showDebuffs and AURA_ICON_SIZE + AURA_ICON_GAP or 0)
+    end
+    if holder.debuffArea then holder.debuffArea:SetShown(showDebuffs) end
+    if holder.buffArea then holder.buffArea:SetShown(showBuffs) end
+  end
+end
+
 PlaceDragHandles = function()
+  PlaceAuraAreas()
   local mode = GetDB().fillMode
   if mode == "linear" then mode = "vertical" end
   for _, entry in ipairs(dragEntries) do
@@ -2102,6 +1778,9 @@ end
 ---Uebernimmt geaenderte Lebens- und Ressourcenfarben, ohne das Layout aufzubauen
 ---oder SVGs neu zu laden.
 function module.ApplyColors()
+  if not frame then
+    return
+  end
   -- Die eigene Lebensfarbe steckt in einer Kurve und muss dort neu eingetragen werden.
   module:BuildCurves()
   module:Update()
@@ -2182,6 +1861,31 @@ UpdatePortraitCluster = function(unit)
   PlaceMenuButton(unit)
 end
 
+-- Die Arc-Gruppen bekommen ihre individuelle Verschiebung; alle inneren
+-- Elemente (Arcs, Zahlen, Portraits) haengen an den Gruppen und folgen automatisch.
+local function PlaceGroups()
+  local db = GetDB()
+  for name, group in pairs(groups) do
+    group:ClearAllPoints()
+    group:SetPoint("CENTER", frame, "CENTER", db[name .. "OffsetX"], db[name .. "OffsetY"])
+  end
+end
+
+---Uebernimmt geaenderte Gruppenpositionen, ohne das Layout aufzubauen oder SVGs neu zu laden.
+function module.ApplyGroupPositions()
+  if not frame then
+    return
+  end
+  PlaceGroups()
+  -- Klickflaechen und Menueknoepfe haengen nicht an den Gruppen und muessen eigens folgen.
+  for unit in pairs(portraitLayouts) do
+    UpdatePortraitCluster(unit)
+  end
+  -- Die automatische Textseite haengt vom freien Platz zum Bildschirmrand ab.
+  module:PlaceTexts()
+  PlaceDragHandles()
+end
+
 -- Vollstaendiges Layout aus der DB: Positionen, Skalierung, Fuellmodi, Portraits und Klickflaechen.
 function module:ApplySettings()
   if not frame then
@@ -2197,48 +1901,16 @@ function module:ApplySettings()
   frame:SetScale(db.scale)
   frame:ClearAllPoints()
   frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-  -- Die Arc-Gruppen bekommen ihre individuelle Verschiebung; alle inneren
-  -- Elemente (Arcs, Zahlen, Portraits) haengen an den Gruppen und folgen automatisch.
-  local groupOffsets = {
-    { group = groups.player, x = db.playerOffsetX, y = db.playerOffsetY },
-    { group = groups.pet, x = db.petOffsetX, y = db.petOffsetY },
-    { group = groups.target, x = db.targetOffsetX, y = db.targetOffsetY },
-    { group = groups.tot, x = db.totOffsetX, y = db.totOffsetY },
-    { group = groups.focus, x = db.focusOffsetX, y = db.focusOffsetY },
-  }
-  for _, entry in ipairs(groupOffsets) do
-    entry.group:ClearAllPoints()
-    entry.group:SetSize(size, size)
-    entry.group:SetPoint("CENTER", frame, "CENTER", entry.x, entry.y)
+  for _, group in pairs(groups) do
+    group:SetSize(size, size)
   end
-  local arcs = {
-    myPower = groups.player.power,
-    myHealth = groups.player.health,
-    targetHealth = groups.target.health,
-    targetPower = groups.target.power,
-  }
-  -- Gespeicherte Reihenfolge pruefen; bei Muell auf die Default-Reihenfolge zurueckfallen.
-  local function ParseOrder(order)
-    local keys, seen = {}, {}
-    for key in tostring(order):gmatch("[^,]+") do
-      if not arcs[key] or seen[key] then
-        return ARC_KEYS
-      end
-      seen[key] = true
-      keys[#keys + 1] = key
-    end
-    if #keys ~= #ARC_KEYS then
-      return ARC_KEYS
-    end
-    for _, key in ipairs(ARC_KEYS) do
-      if not seen[key] then return ARC_KEYS end
-    end
-    return keys
-  end
-  for index, key in ipairs(ParseOrder(db.arcOrder)) do
-    local slot = ARC_SLOTS[index]
-    PlaceArc(arcs[key], slot[1], slot[2], 0, size)
-    module.ApplyBarFill(arcs[key].bar, slot[1])
+  PlaceGroups()
+  -- Spieler links, Ziel rechts; Leben jeweils innen, Ressource aussen.
+  for side, group in pairs({ left = groups.player, right = groups.target }) do
+    PlaceArc(group.health, side, "inner", 0, size)
+    PlaceArc(group.power, side, "outer", 0, size)
+    module.ApplyBarFill(group.health.bar, side)
+    module.ApplyBarFill(group.power.bar, side)
   end
   -- Pet innen an der eigenen Seite.
   local petSide = groups.player.health.side
@@ -2514,6 +2186,11 @@ module.OnLogin = function()
   CreateDragHandle(L("drag_focus_portrait"), groups.focus, "focusPortraitOffsetX", "focusPortraitOffsetY",
     "showFocus", false, true, "focus")
   module:BuildCurves()
+  for _, object in ipairs({ frame, groups.player, groups.pet, groups.target }) do
+    for _, method in ipairs({ "SetAlpha", "SetShown", "Show", "Hide" }) do
+      hooksecurefunc(object, method, SyncMenuButtonAlpha)
+    end
+  end
 
   local unitEvents = {
     "UNIT_HEALTH",
@@ -2684,6 +2361,28 @@ module.OnLogin = function()
         PlaceGloss(group.power)
       end
     end)
+  end
+end
+
+---Raeumt nach einem Startfehler auf: Ein halb aufgebautes HUD darf weder sichtbar bleiben noch
+---Folgefehler ausloesen. Ohne frame kehren die Aktualisierungen sofort zurueck.
+function module.OnStartFailed()
+  for _, entry in ipairs(dragEntries) do
+    entry.handle:Hide()
+  end
+  dragEntries = {}
+  if frame then
+    frame:UnregisterAllEvents()
+    frame:Hide()
+    frame = nil
+  end
+  if not InCombatLockdown() then
+    for _, buttons in ipairs({ clicks, menuButtons }) do
+      for _, button in pairs(buttons) do
+        UnregisterUnitWatch(button)
+        button:Hide()
+      end
+    end
   end
 end
 

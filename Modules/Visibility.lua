@@ -38,6 +38,10 @@ local function ShouldHide(option)
   if not CleanHudDB or CleanHudDB[option] ~= true then
     return false
   end
+  -- Ist das HUD nicht gestartet, fehlten sonst beide Anzeigen.
+  if not CleanHud.IsStarted(CleanHud.ArcHud) then
+    return false
+  end
   return not CleanHudDB.arcs or CleanHudDB.arcs.enabled ~= false
 end
 
